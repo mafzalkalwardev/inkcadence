@@ -7,6 +7,7 @@
   <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D18-2f6fed">
   <img alt="Static site" src="https://img.shields.io/badge/site-static-2f6fed">
   <img alt="Privacy" src="https://img.shields.io/badge/photos-stay%20on%20device-177d4f">
+  <a href="https://doi.org/10.5281/zenodo.24689131"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.24689131.svg"></a>
 </p>
 
 <h1 align="center">Inkcadence</h1>

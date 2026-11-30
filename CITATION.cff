@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the preprint below."
+title: "inkcadence"
+type: software
+authors:
+  - family-names: "Kalwar"
+    given-names: "Muhammad Afzal"
+    orcid: "https://orcid.org/0009-0002-1636-9120"
+    affiliation: "INDUS Web Agency"
+repository-code: "https://github.com/mafzalkalwardev/inkcadence"
+license: MIT
+version: "2.0.0"
+date-released: "2026-11-30"  # date the Zenodo preprint was issued
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24689131"
+    description: "Zenodo preprint"
+preferred-citation:
+  type: article
+  title: "Inkcadence: Browser-Only Personal Handwriting Rendering from Phone Photos with Classical Image Analysis and a Compact Character CNN"
+  authors:
+    - family-names: "Kalwar"
+      given-names: "Muhammad Afzal"
+      orcid: "https://orcid.org/0009-0002-1636-9120"
+      affiliation: "INDUS Web Agency"
+  doi: "10.5281/zenodo.24689131"
+  url: "https://doi.org/10.5281/zenodo.24689131"
+  publisher:
+    name: "Zenodo"
+  year: 2026
+  license: CC-BY-4.0
+  repository-code: "https://github.com/mafzalkalwardev/inkcadence"
