@@ -2,10 +2,10 @@ export function homeHtml() {
   return `
   <section id="home" class="panel rise home">
     <h2>Write in handwriting</h2>
-    <p class="muted">Type your words and get a handwritten page with the demo hand — no setup. Or make a hand from your own writing so every page is yours.</p>
+    <p class="muted">Pick a ready style and type your words — no sign-in needed. For pages in <em>your</em> own hand, sign in and upload your written pages.</p>
     <div class="home-actions">
-      <button type="button" id="btnDemo">Write a page</button>
-      <button type="button" class="ghost" id="btnMakeHand">Make my handwriting</button>
+      <button type="button" id="btnGuestWrite">Write with a ready style</button>
+      <button type="button" class="ghost" id="btnOwnHand">Use my own handwriting</button>
     </div>
     <div id="homeMsg" aria-live="polite"></div>
   </section>`;

@@ -9,6 +9,7 @@ let previewTimer = 0;
 let writing = false;
 
 function needsHydrate(pack) {
+  if (pack.builtin || !(pack.glyphs && pack.glyphs.length)) return false;
   if (S.writeHydratedId !== pack.id) return true;
   const glyphs = pack.glyphs || [];
   for (let i = 0; i < glyphs.length; i++) {
@@ -26,11 +27,11 @@ export function writeHtml() {
     <div class="panel rise write-controls">
       <h2>Write</h2>
       <p class="muted">Type the words. The page updates as you go. Start a line with # for a heading.</p>
-      <div class="field"><label for="wPack">Hand</label><select id="wPack"></select></div>
+      <div class="field"><label for="wPack">Writing style</label><select id="wPack"></select></div>
       <div class="field"><label for="wText">Words</label>
         <textarea id="wText" rows="8"># Notes
 
-Write the words you want on the page. The letters come from your hand.</textarea>
+Write the words you want on the page. Pick a ready style, or use your own hand after you sign in.</textarea>
       </div>
       <div class="grid2">
         <div class="field"><label>Ink</label><div class="swatch" id="wColor" role="group" aria-label="Ink colour"></div></div>
@@ -107,7 +108,7 @@ function collectOpts(pack) {
 async function writePages(opts) {
   const pack = activePack();
   if (!pack) {
-    card($('#writeMsg'), 'Pick a hand, or try the demo hand from Home.', 'bad');
+    card($('#writeMsg'), 'Pick a ready style, or sign in to use your own hand.', 'bad');
     return null;
   }
   if (writing) return null;

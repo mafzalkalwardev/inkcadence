@@ -343,11 +343,36 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     }
   }
 
+  function drawFontLine(ctx, line, x0, baseline, family, size, colour, jitter, r, shearBase) {
+    ctx.font = size + 'px ' + family;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = colour;
+    var drift = gauss(r) * jitter * 2.4;
+    var x = x0;
+    var shear0 = shearBase == null ? 0.10 : shearBase;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      var adv = ctx.measureText(ch).width;
+      if (ch === ' ') { x += adv * (0.8 + r() * 0.5); continue; }
+      ctx.save();
+      ctx.translate(x, baseline + drift + gauss(r) * jitter * size * 0.05);
+      ctx.rotate(gauss(r) * jitter * 0.05);
+      ctx.transform(1, 0, shear0 + gauss(r) * jitter * 0.05, 1, 0, 0);
+      ctx.globalAlpha = 0.82 + r() * 0.18;
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      x += adv * (1 + gauss(r) * jitter * 0.04);
+    }
+    ctx.globalAlpha = 1;
+    return x;
+  }
+
   function renderPages(opts) {
     var pack = opts.pack || {};
     var head = headingTreatment(pack);
     var text = applyHeadingCase(opts.text || '', head);
-    if (!pack.glyphs || !pack.glyphs.length) {
+    var useGlyphs = !!(pack.glyphs && pack.glyphs.length);
+    if (!useGlyphs && !(opts.fontFamily || pack.fontFamily)) {
       throw new Error('This hand has no letters yet.');
     }
     blockIfNeeded(pack, text);
@@ -364,7 +389,9 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var colour = opts.penColour || '#1b2a4a';
     var paperStyle = opts.paper || pack.paperStyle || (pats.paperStyle) || 'ruled';
     var paperColour = opts.paperColour || '#fdfcf7';
-    var family = '';
+    var family = useGlyphs
+      ? ''
+      : (opts.fontFamily || pack.fontFamily || '"Segoe Script","Ink Free",cursive');
     var tracking = opts.tracking != null ? opts.tracking : (pack.tracking != null ? pack.tracking : 0.8);
     var headingStyle = opts.headingStyle || pack.headingStyle || 'underline';
     if (head && head.underline === false) headingStyle = 'none';
@@ -407,10 +434,20 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var step = continuity ? (pageIndex * 7919) : (pageIndex * 1543 + ((baseSeed * 17) | 0));
       var pr = makeRng(baseSeed + step);
       drawPaper(ctx, W, H, paperStyle, paperColour, ruleGap, pr, marginL);
-      if (pageNumbers && m.groups) {
-        drawGlyphLine(ctx, String(pageIndex + 1), W / 2 - 16, H - 56, buildMetrics(pack, 14, 0), colour, 0.05, pr, 14, 0.2, {
-          skipMissing: true, shear: shearBase, wordSpace: 8, wobble: 1, trace: opts.trace
-        });
+      if (pageNumbers) {
+        if (m.groups) {
+          drawGlyphLine(ctx, String(pageIndex + 1), W / 2 - 16, H - 56, buildMetrics(pack, 14, 0), colour, 0.05, pr, 14, 0.2, {
+            skipMissing: true, shear: shearBase, wordSpace: 8, wobble: 1, trace: opts.trace
+          });
+        } else {
+          ctx.save();
+          ctx.fillStyle = 'rgba(40,50,70,.35)';
+          ctx.font = '14px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(pageIndex + 1), W / 2, H - 48);
+          ctx.restore();
+          ctx.textAlign = 'left';
+        }
       }
       pages.push(page);
       pageIndex++;
@@ -437,26 +474,34 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var fs = ln.heading ? size * headScale : size;
       var lineColour = ln.heading && head && head.pen ? head.pen : colour;
       var lineBleed = ln.heading && head ? Math.max(bleed, 0.9) : bleed;
-      var drawn = drawGlyphLine(ctx, ln.text, marginL + handDrift, y + fs, buildMetrics(pack, fs, tracking), lineColour, jitter, r, fs, lineBleed, {
-        shear: handShear,
-        wordSpace: space.wordSpace * (fs / size),
-        letterExtra: space.letterExtra * (fs / size),
-        wobble: space.wobble * (fs / size),
-        pen: ln.heading && head ? head.pen : '',
-        trace: opts.trace
-      });
-      var lineW = drawn.x;
-
-      if (ln.heading && headingStyle !== 'none') {
-        var uy = Math.max(y + fs + 8, drawn.bottom + 7);
-        underline(ctx, marginL, Math.min(marginR, lineW), uy, lineColour, r,
-          headingStyle === 'double' ? 'double' : 'single');
-        if (opts.trace) opts.trace.push({ x: marginL, y: uy - 3, w: Math.max(8, Math.min(marginR, lineW) - marginL), h: headingStyle === 'double' ? 14 : 8 });
+      var lineW;
+      if (m.groups) {
+        var drawn = drawGlyphLine(ctx, ln.text, marginL + handDrift, y + fs, buildMetrics(pack, fs, tracking), lineColour, jitter, r, fs, lineBleed, {
+          shear: handShear,
+          wordSpace: space.wordSpace * (fs / size),
+          letterExtra: space.letterExtra * (fs / size),
+          wobble: space.wobble * (fs / size),
+          pen: ln.heading && head ? head.pen : '',
+          trace: opts.trace
+        });
+        lineW = drawn.x;
+        if (ln.heading && headingStyle !== 'none') {
+          var uy = Math.max(y + fs + 8, drawn.bottom + 7);
+          underline(ctx, marginL, Math.min(marginR, lineW), uy, lineColour, r,
+            headingStyle === 'double' ? 'double' : 'single');
+          if (opts.trace) opts.trace.push({ x: marginL, y: uy - 3, w: Math.max(8, Math.min(marginR, lineW) - marginL), h: headingStyle === 'double' ? 14 : 8 });
+        }
+      } else {
+        lineW = drawFontLine(ctx, ln.text, marginL + handDrift, y + fs, family, fs, lineColour, jitter, r, handShear);
+        if (ln.heading && headingStyle !== 'none') {
+          underline(ctx, marginL, Math.min(marginR, lineW), y + fs + 6, lineColour, r,
+            headingStyle === 'double' ? 'double' : 'single');
+        }
       }
       y += h;
     }
 
-    if (watermark) stamp(ctx, W, H, pack, colour, shearBase, opts.trace);
+    if (watermark) stamp(ctx, W, H, pack, colour, shearBase, opts.trace, family);
     return pages;
   }
 
@@ -470,28 +515,39 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var tracking = pack.tracking != null ? pack.tracking : 0.55;
     var bleed = Math.max(0.15, Math.min(1, (pack.strokeWidth || 2.5) / 4));
     var shearBase = pack.slant != null ? pack.slant : 0.1;
+    var family = opts.fontFamily || pack.fontFamily || '"Segoe Script","Ink Free",cursive';
     var c = newCanvas(720, 90);
     var ctx = c.getContext('2d');
     ctx.fillStyle = pack.paper || '#fdfcf7';
     ctx.fillRect(0, 0, c.width, c.height);
     var r = makeRng(opts.seed || 3);
     var m = buildMetrics(pack, size, tracking);
-    if (!m.groups) return c;
-    var space = spacingFor(pack, size);
-    drawGlyphLine(ctx, text, 24, 58, m, colour, jitter, r, size, bleed, {
-      shear: 0.08 + shearBase, wordSpace: space.wordSpace, letterExtra: space.letterExtra, wobble: space.wobble
-    });
+    if (m.groups) {
+      var space = spacingFor(pack, size);
+      drawGlyphLine(ctx, text, 24, 58, m, colour, jitter, r, size, bleed, {
+        shear: 0.08 + shearBase, wordSpace: space.wordSpace, letterExtra: space.letterExtra, wobble: space.wobble
+      });
+    } else {
+      drawFontLine(ctx, text, 24, 58, family, size, colour, jitter, r, 0.08 + shearBase);
+    }
     return c;
   }
 
-  function stamp(ctx, W, H, pack, colour, shear, trace) {
+  function stamp(ctx, W, H, pack, colour, shear, trace, family) {
     var m = buildMetrics(pack, 13, 0);
-    if (!m.groups) return;
     ctx.save();
     ctx.globalAlpha = 0.9;
-    drawGlyphLine(ctx, 'written with AI assistance', 160, H - 48, buildMetrics(pack, 16, 0), colour, 0.04, makeRng(3), 16, 0.15, {
-      skipMissing: true, shear: shear || 0.08, wordSpace: 5, wobble: 0.6, trace: trace
-    });
+    if (m.groups) {
+      drawGlyphLine(ctx, 'written with AI assistance', 160, H - 48, buildMetrics(pack, 16, 0), colour, 0.04, makeRng(3), 16, 0.15, {
+        skipMissing: true, shear: shear || 0.08, wordSpace: 5, wobble: 0.6, trace: trace
+      });
+    } else {
+      ctx.fillStyle = 'rgba(40,50,70,.45)';
+      ctx.font = '13px ' + (family || 'Georgia, serif');
+      ctx.textAlign = 'center';
+      ctx.fillText('written with AI assistance', W / 2, H - 38);
+      ctx.textAlign = 'left';
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
   }

@@ -1,6 +1,7 @@
-/* presets.js — built-in handwriting styles for assignment writing.
-   Ten ready packs: mix of neat (exam/best) and everyday (normal) hands,
-   with distinct heading treatments. Used when no glyph sheet is provided. */
+/* presets.js — ready-made handwriting styles for guest writing.
+   Fifteen packs: mix of neat (best) and everyday (normal) hands,
+   with distinct heading treatments. Guests write with these without login;
+   training still uses matchFromStats when building a custom hand. */
 'use strict';
 function pack(partial) {
     return {
@@ -207,6 +208,86 @@ function pack(partial) {
       tracking: 0.45,
       penColours: ['#172554', '#1e40af'],
       patterns: { neatness: 0.88, headingWeight: 'medium' }
+    }),
+    pack({
+      id: 'builtin_amber_journal',
+      name: 'Amber Journal',
+      quality: 'normal',
+      description: 'Warm brown ink for journals and letters.',
+      fontFamily: SCRIPT,
+      headingStyle: 'underline',
+      slant: 0.11,
+      strokeWidth: 2.7,
+      lineGap: 50,
+      jitter: 0.52,
+      size: 34,
+      tracking: 0.6,
+      penColours: ['#78350f', '#b45309'],
+      patterns: { neatness: 0.58, headingWeight: 'medium' }
+    }),
+    pack({
+      id: 'builtin_slate_print',
+      name: 'Slate Print · best',
+      quality: 'best',
+      description: 'Clear print-like slate hand, light underline.',
+      fontFamily: CLEAN,
+      headingStyle: 'underline',
+      slant: 0.02,
+      strokeWidth: 1.9,
+      lineGap: 43,
+      jitter: 0.16,
+      size: 31,
+      tracking: 0.2,
+      penColours: ['#1e293b', '#475569'],
+      patterns: { neatness: 0.93, headingWeight: 'medium' }
+    }),
+    pack({
+      id: 'builtin_coral_notes',
+      name: 'Coral Notes',
+      quality: 'normal',
+      description: 'Soft coral pen with casual spacing.',
+      fontFamily: CASUAL,
+      headingStyle: 'none',
+      slant: 0.16,
+      strokeWidth: 2.9,
+      lineGap: 51,
+      jitter: 0.66,
+      size: 35,
+      tracking: 0.8,
+      penColours: ['#9a3412', '#ea580c'],
+      patterns: { neatness: 0.42, headingWeight: 'none' }
+    }),
+    pack({
+      id: 'builtin_indigo_letter',
+      name: 'Indigo Letter · best',
+      quality: 'best',
+      description: 'Deep indigo script for letters and titles.',
+      fontFamily: BRUSH,
+      headingStyle: 'double',
+      slant: 0.07,
+      strokeWidth: 2.3,
+      lineGap: 47,
+      jitter: 0.24,
+      size: 33,
+      tracking: 0.38,
+      penColours: ['#312e81', '#4338ca'],
+      patterns: { neatness: 0.9, headingWeight: 'strong' }
+    }),
+    pack({
+      id: 'builtin_pencil_draft',
+      name: 'Pencil Draft',
+      quality: 'normal',
+      description: 'Soft graphite feel for rough drafts.',
+      fontFamily: CASUAL,
+      headingStyle: 'underline',
+      slant: 0.13,
+      strokeWidth: 3.2,
+      lineGap: 53,
+      jitter: 0.74,
+      size: 34,
+      tracking: 0.88,
+      penColours: ['#44403c', '#78716c'],
+      patterns: { neatness: 0.38, headingWeight: 'medium' }
     })
   ];
 

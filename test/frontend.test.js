@@ -105,7 +105,9 @@ async function main() {
   check('config has no remote', !Object.prototype.hasOwnProperty.call(cfg.INKCADENCE_CONFIG, 'remote'));
 
   const mainSrc = fs.readFileSync(path.join(PROJECT, 'web', 'src', 'main.js'), 'utf8');
-  check('vite app has no login route', !mainSrc.includes('/login') && !mainSrc.includes('renderAuth'));
+  check('vite app has device sign-in for custom hands', mainSrc.includes('Session') && mainSrc.includes('btnOwnHand'));
+  check('vite app has guest ready-style write', mainSrc.includes('btnGuestWrite') && mainSrc.includes('builtinPacks'));
+  check('vite app has no cloud login route', !mainSrc.includes('/login') && !mainSrc.includes('/api/auth'));
   check('vite app has no pricing or legal route', !mainSrc.includes('/pricing') && !mainSrc.includes('/legal'));
   check('vite app makes no API calls', !mainSrc.includes('/api/'));
 

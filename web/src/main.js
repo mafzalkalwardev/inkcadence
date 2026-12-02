@@ -2,12 +2,15 @@ import './styles/tokens.css';
 import './styles/layout.css';
 import { Store } from './lib/store.js';
 import { CharCNN } from './lib/charcnn.js';
+import { Session } from './lib/session.js';
 import { S, $, esc, card } from './ui/shared.js';
 import { homeHtml } from './screens/home.js';
+import { authHtml, wireAuth } from './screens/auth.js';
 import { guideHtml, wireGuide, setWizard, loadDemoHand, showResult, showQa } from './screens/guide.js';
 import { writeHtml, wireWrite, kickWritePreview } from './screens/write.js';
 import {
-  refreshPacks, renderPackList, renderPackSelect, wireHands, onHandSelect, activePack,
+  refreshPacks, renderPackList, renderPackSelect, wireHands, onHandSelect, onNeedAuth, activePack,
+  builtinPacks, allPacks,
 } from './screens/hands.js';
 
 CharCNN.load(['/charcnn.json', 'charcnn.json']).catch(function (err) {
@@ -60,13 +63,27 @@ function brandSvg() {
   </svg>`;
 }
 
+function refreshSessionChrome() {
+  const session = Session.current();
+  const label = $('#sessionLabel');
+  const signOut = $('#btnSignOut');
+  const signIn = $('#btnOpenAuth');
+  if (label) {
+    label.textContent = session ? ('Signed in · ' + session.name) : 'Guest · ready styles';
+  }
+  if (signOut) signOut.hidden = !session;
+  if (signIn) signIn.hidden = !!session;
+}
+
 function showScreen(name) {
   const home = $('#home');
   const train = $('#tabTrain');
   const write = $('#tabWrite');
+  const auth = $('#tabAuth');
   if (home) home.hidden = name !== 'home';
   if (train) train.hidden = name !== 'train';
   if (write) write.hidden = name !== 'write';
+  if (auth) auth.hidden = name !== 'auth';
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === name);
   });
@@ -87,7 +104,21 @@ async function ensureDemoHand() {
   }
 }
 
+function requireSignIn(thenTrain) {
+  if (Session.isSignedIn()) {
+    if (thenTrain) startGuide();
+    return true;
+  }
+  showScreen('auth');
+  card($('#authMsg'), 'Sign in on this device to upload your pages and write in your own handwriting.');
+  return false;
+}
+
 function startGuide() {
+  if (!Session.isSignedIn()) {
+    requireSignIn(false);
+    return;
+  }
   S.activeId = null;
   S.draftPack = null;
   S.refImages = [];
@@ -103,14 +134,29 @@ function startGuide() {
   showScreen('train');
 }
 
+function openGuestWrite() {
+  const styles = builtinPacks();
+  if (!S.activeId || !allPacks().some((p) => p.id === S.activeId)) {
+    S.activeId = styles[0]?.id || S.packs[0]?.id || null;
+  }
+  if (!S.activeId || (!activePack()?.builtin && activePack()?.id !== 'pk_demo')) {
+    S.activeId = styles[0]?.id || S.activeId;
+  }
+  renderPackList();
+  renderPackSelect();
+  showScreen('write');
+  card($('#writeMsg'), 'Pick a ready style and type. The page updates as you go.');
+}
+
 initTheme();
 
 async function renderApp() {
   await refreshPacks();
   await ensureDemoHand();
   if (!S.activeId) {
+    const firstStyle = builtinPacks()[0];
     const demo = S.packs.find((p) => p.id === 'pk_demo');
-    if (demo) S.activeId = demo.id;
+    S.activeId = firstStyle?.id || demo?.id || null;
   }
   const canSave = Store.persistent();
   root.innerHTML = `
@@ -123,10 +169,11 @@ async function renderApp() {
           <span class="brand-tag">your hand, on every page</span>
         </div>
       </div>
+      <p class="session-label" id="sessionLabel">Guest · ready styles</p>
       ${canSave ? '' : '<p class="save-notice" id="saveNotice">Hands can\'t be saved in this browser. This session keeps them in memory until you close the tab.</p>'}
       <div class="sidebar-section">
         <div class="sidebar-section-head">
-          <h3>Hands</h3>
+          <h3>Styles &amp; hands</h3>
           <span class="pack-count" id="packCount">0</span>
         </div>
         <ul class="plist" id="packList"></ul>
@@ -137,6 +184,8 @@ async function renderApp() {
         <button class="btn-ghost" id="btnAddPages" type="button">Add pages</button>
         <button class="btn-ghost" id="btnImportHand" type="button">Import .inkpack</button>
         <button class="btn-ghost" id="btnExportHand" type="button">Export hand</button>
+        <button class="btn-ghost" id="btnOpenAuth" type="button">Sign in</button>
+        <button class="btn-ghost" id="btnSignOut" type="button" hidden>Sign out</button>
         <input id="fileAddPages" type="file" accept="image/*" multiple hidden>
         <input id="fileImportHand" type="file" accept=".inkpack,text/plain,application/json" hidden>
         ${themeToggleHtml()}
@@ -149,33 +198,45 @@ async function renderApp() {
         <button type="button" data-tab="write">Write</button>
       </div>
       ${homeHtml()}
+      ${authHtml()}
       <section id="tabTrain" hidden>${guideHtml()}</section>
       <section id="tabWrite" hidden>${writeHtml()}</section>
     </main>
   </div>`;
   document.querySelectorAll('.tabs button').forEach((b) => {
-    b.onclick = () => showScreen(b.dataset.tab);
+    b.onclick = () => {
+      if (b.dataset.tab === 'train') {
+        requireSignIn(true);
+        return;
+      }
+      showScreen(b.dataset.tab);
+    };
   });
-  $('#btnNewPack').onclick = startGuide;
-  $('#btnMakeHand').onclick = startGuide;
-  $('#btnDemo').onclick = async () => {
-    card($('#homeMsg'), 'Opening the demo hand…');
-    try {
-      await loadDemoHand();
-      await refreshPacks();
-      const demo = S.packs.find((p) => p.id === 'pk_demo');
-      if (demo) S.activeId = demo.id;
-      renderPackList();
-      showScreen('write');
-      card($('#writeMsg'), 'Demo hand is ready. The page updates as you type.');
-    } catch (e) {
-      card($('#homeMsg'), 'The demo hand is not on this site yet. Make your own from the letter sheet.', 'bad');
-    }
+  $('#btnNewPack').onclick = () => requireSignIn(true);
+  $('#btnGuestWrite').onclick = openGuestWrite;
+  $('#btnOwnHand').onclick = () => requireSignIn(true);
+  $('#btnOpenAuth').onclick = () => showScreen('auth');
+  $('#btnSignOut').onclick = () => {
+    Session.signOut();
+    refreshSessionChrome();
+    card($('#homeMsg'), 'Signed out. Ready styles still work without sign-in.');
+    showScreen('home');
   };
+  wireAuth({
+    onSignedIn: () => {
+      refreshSessionChrome();
+      startGuide();
+    },
+    onCancel: () => showScreen('home'),
+  });
   $('#btnReviewLetters').onclick = async () => {
     const pack = activePack();
-    if (!pack) {
-      card($('#homeMsg'), 'Pick a hand first, or write a page with the demo hand.', 'bad');
+    if (!pack || pack.builtin) {
+      card($('#homeMsg'), 'Pick one of your own hands to review letters.', 'bad');
+      return;
+    }
+    if (!Session.isSignedIn()) {
+      requireSignIn(false);
       return;
     }
     S.draftPack = pack;
@@ -186,10 +247,12 @@ async function renderApp() {
     card($('#buildMsg'), 'Fix letters here. Changes save on this device.');
   };
   onHandSelect(() => showScreen('write'));
+  onNeedAuth(() => requireSignIn(false));
   wireHands();
   wireGuide(showScreen);
   wireWrite();
   wireThemeToggle();
+  refreshSessionChrome();
   renderPackList();
   renderPackSelect();
 }

@@ -29,8 +29,8 @@ async function main() {
   console.log('\n-- guide: home, steps, demo hand --');
   const home = fs.readFileSync(path.join(__dirname, '..', 'web', 'src', 'screens', 'home.js'), 'utf8');
   const guide = fs.readFileSync(path.join(__dirname, '..', 'web', 'src', 'screens', 'guide.js'), 'utf8');
-  check('home offers Make my handwriting', home.includes('Make my handwriting') && home.includes('btnMakeHand'));
-  check('home offers Write a page with the demo hand', home.includes('Write a page') && home.includes('btnDemo'));
+  check('home offers ready-style guest write', home.includes('Write with a ready style') && home.includes('btnGuestWrite'));
+  check('home offers own handwriting path', home.includes('Use my own handwriting') && home.includes('btnOwnHand'));
   check('the guide attests before the sheet', guide.indexOf('This is my handwriting') < guide.indexOf('Letter sheet'));
   check('old pages are optional', guide.includes('wizSkip3') && guide.includes('Old pages'));
   check('analyse shows progress', guide.includes('analyseBar') && guide.includes('analyseMsg'));

@@ -32,7 +32,8 @@ async function main() {
   assert.ok(score.score >= 50 && score.score <= 98, 'style score in range');
 
   const builtins = Presets.list();
-  assert.strictEqual(builtins.length, 10, 'ten builtin styles');
+  assert.ok(builtins.length >= 15, 'at least fifteen builtin styles');
+  assert.ok(builtins.every((p) => p.builtin && p.fontFamily && p.name), 'builtins are ready font styles');
   const matched = Presets.matchFromStats({ slant: 0.05, strokeWidth: 2.2, patterns: { neatness: 0.9 } });
   assert.ok(matched && matched.id, 'matchFromStats returns pack');
 
