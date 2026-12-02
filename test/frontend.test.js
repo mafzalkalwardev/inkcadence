@@ -107,6 +107,9 @@ async function main() {
   const mainSrc = fs.readFileSync(path.join(PROJECT, 'web', 'src', 'main.js'), 'utf8');
   check('vite app has device sign-in for custom hands', mainSrc.includes('Session') && mainSrc.includes('btnOwnHand'));
   check('vite app has guest ready-style write', mainSrc.includes('btnGuestWrite') && mainSrc.includes('builtinPacks'));
+  const handsSrc = fs.readFileSync(path.join(PROJECT, 'web', 'src', 'screens', 'hands.js'), 'utf8');
+  check('custom hands are hidden from signed-out lists', handsSrc.includes('Session.isSignedIn() ? mine : mine.filter(isGuestStyle)') && !/S\.packs \|\| \[\]/.test(handsSrc.split('export function renderPackList')[1] || ''));
+  check('sign-in and sign-out refresh the hand lists', mainSrc.includes('renderPackList();\n      renderPackSelect();\n      startGuide()') && mainSrc.includes('await refreshPacks();'));
   check('vite app has no cloud login route', !mainSrc.includes('/login') && !mainSrc.includes('/api/auth'));
   check('vite app has no pricing or legal route', !mainSrc.includes('/pricing') && !mainSrc.includes('/legal'));
   check('vite app makes no API calls', !mainSrc.includes('/api/'));

@@ -137,7 +137,7 @@ function startGuide() {
 function openGuestWrite() {
   const styles = builtinPacks();
   if (!S.activeId || !allPacks().some((p) => p.id === S.activeId)) {
-    S.activeId = styles[0]?.id || S.packs[0]?.id || null;
+    S.activeId = styles[0]?.id || allPacks()[0]?.id || null;
   }
   if (!S.activeId || (!activePack()?.builtin && activePack()?.id !== 'pk_demo')) {
     S.activeId = styles[0]?.id || S.activeId;
@@ -216,15 +216,21 @@ async function renderApp() {
   $('#btnGuestWrite').onclick = openGuestWrite;
   $('#btnOwnHand').onclick = () => requireSignIn(true);
   $('#btnOpenAuth').onclick = () => showScreen('auth');
-  $('#btnSignOut').onclick = () => {
+  $('#btnSignOut').onclick = async () => {
     Session.signOut();
+    S.writeHydratedId = null;
+    await refreshPacks();
     refreshSessionChrome();
+    renderPackList();
+    renderPackSelect();
     card($('#homeMsg'), 'Signed out. Ready styles still work without sign-in.');
     showScreen('home');
   };
   wireAuth({
     onSignedIn: () => {
       refreshSessionChrome();
+      renderPackList();
+      renderPackSelect();
       startGuide();
     },
     onCancel: () => showScreen('home'),

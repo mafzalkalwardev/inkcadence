@@ -23,8 +23,18 @@ export function builtinPacks() {
   return Presets.list();
 }
 
+function isGuestStyle(p) {
+  return !!(p && (p.builtin || p.id === 'pk_demo' || p.readOnly));
+}
+
+/* Custom hands stay on this device, but only a signed-in person sees or writes with them. */
+export function visibleUserPacks() {
+  const mine = S.packs || [];
+  return Session.isSignedIn() ? mine : mine.filter(isGuestStyle);
+}
+
 export function allPacks() {
-  return builtinPacks().concat(S.packs || []);
+  return builtinPacks().concat(visibleUserPacks());
 }
 
 export async function refreshPacks() {
@@ -37,10 +47,6 @@ export async function refreshPacks() {
 
 export function activePack() {
   return allPacks().find((p) => p.id === S.activeId) || null;
-}
-
-function isGuestStyle(p) {
-  return !!(p && (p.builtin || p.id === 'pk_demo' || p.readOnly));
 }
 
 function appendPackRow(ul, p) {
@@ -129,7 +135,7 @@ export function renderPackList() {
   const ul = $('#packList');
   if (!ul) return;
   const builtins = builtinPacks();
-  const mine = S.packs || [];
+  const mine = visibleUserPacks();
   const count = $('#packCount');
   if (count) count.textContent = String(builtins.length + mine.length);
   ul.innerHTML = '';
@@ -158,7 +164,7 @@ export function renderPackSelect() {
   if (!sel) return;
   sel.innerHTML = '';
   const builtins = builtinPacks();
-  const mine = S.packs || [];
+  const mine = visibleUserPacks();
   if (!builtins.length && !mine.length) {
     sel.innerHTML = '<option value="">— no style yet —</option>';
     return;
