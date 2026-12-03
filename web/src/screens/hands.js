@@ -3,87 +3,106 @@ import { Imaging } from '../lib/imaging.js';
 import { CharCNN } from '../lib/charcnn.js';
 import { Harvest } from '../lib/harvest.js';
 import { PackShare } from '../lib/packshare.js';
+import { Presets } from '../lib/presets.js';
+import { Session } from '../lib/session.js';
 import { S, $, esc, card } from '../ui/shared.js';
 import { analyzeCanvases } from '../ui/analyse.js';
 
 let onSelect = function () {};
+let onNeedSignIn = null;
 
 export function onHandSelect(fn) {
   onSelect = fn;
 }
 
+export function onNeedAuth(fn) {
+  onNeedSignIn = fn;
+}
+
+export function builtinPacks() {
+  return Presets.list();
+}
+
+function isGuestStyle(p) {
+  return !!(p && (p.builtin || p.id === 'pk_demo' || p.readOnly));
+}
+
+/* Custom hands stay on this device, but only a signed-in person sees or writes with them. */
+export function visibleUserPacks() {
+  const mine = S.packs || [];
+  return Session.isSignedIn() ? mine : mine.filter(isGuestStyle);
+}
+
+export function allPacks() {
+  return builtinPacks().concat(visibleUserPacks());
+}
+
 export async function refreshPacks() {
   S.packs = (await Store.hands()) || [];
   S.writeHydratedId = null;
-  if (!S.activeId && S.packs.length) S.activeId = S.packs[0].id;
-  if (!S.packs.some((p) => p.id === S.activeId)) S.activeId = S.packs[0]?.id || null;
+  const all = allPacks();
+  if (!S.activeId && all.length) S.activeId = all[0].id;
+  if (!all.some((p) => p.id === S.activeId)) S.activeId = all[0]?.id || null;
 }
 
 export function activePack() {
-  return S.packs.find((p) => p.id === S.activeId) || null;
+  return allPacks().find((p) => p.id === S.activeId) || null;
 }
 
-export function renderPackList() {
-  const ul = $('#packList');
-  if (!ul) return;
-  const count = $('#packCount');
-  if (count) count.textContent = String(S.packs.length);
-  ul.innerHTML = '';
-  if (!S.packs.length) {
-    ul.innerHTML = '<li class="empty">No hands yet.</li>';
-    return;
-  }
-  S.packs.forEach((p) => {
-    const li = document.createElement('li');
-    li.className = p.id === S.activeId ? 'active' : '';
-    li.title = p.name;
-    li.setAttribute('tabindex', '0');
-    li.setAttribute('role', 'button');
-    li.setAttribute('aria-pressed', p.id === S.activeId ? 'true' : 'false');
-    const glyphs = (p.glyphs && p.glyphs.length) || 0;
-    const pens = (p.penColours && p.penColours.length) || 0;
-    const demo = p.id === 'pk_demo' || p.readOnly;
-    const meta = demo
+function appendPackRow(ul, p) {
+  const li = document.createElement('li');
+  li.className = p.id === S.activeId ? 'active' : '';
+  li.title = p.description || p.name;
+  li.setAttribute('tabindex', '0');
+  li.setAttribute('role', 'button');
+  li.setAttribute('aria-pressed', p.id === S.activeId ? 'true' : 'false');
+  const glyphs = (p.glyphs && p.glyphs.length) || 0;
+  const pens = (p.penColours && p.penColours.length) || 0;
+  const guest = isGuestStyle(p);
+  const meta = p.builtin
+    ? ('Ready style' + (p.quality === 'best' ? ' · neat' : ''))
+    : (p.id === 'pk_demo' || p.readOnly)
       ? 'Demo · try without setup'
       : (glyphs ? `${glyphs} letters${pens ? ' · ' + pens + ' ink' : ''}` : 'Hand');
-    li.innerHTML = `<span class="dot" style="background:${esc((p.penColours && p.penColours[0]) || '#2f6fed')}"></span>
+  li.innerHTML = `<span class="dot" style="background:${esc((p.penColours && p.penColours[0]) || '#2f6fed')}"></span>
       <div style="flex:1;min-width:0"><span class="pname">${esc(p.name)}</span><span class="pmeta">${esc(meta)}</span></div>`;
-    const actions = document.createElement('div');
-    actions.className = 'pack-actions';
-    if (!demo) {
-      const rename = document.createElement('button');
-      rename.className = 'pack-act';
-      rename.type = 'button';
-      rename.setAttribute('aria-label', 'Rename ' + p.name);
-      rename.textContent = '✎';
-      rename.onclick = (ev) => {
-        ev.stopPropagation();
-        const next = prompt('Rename this hand', p.name);
-        if (!next || !next.trim() || next.trim() === p.name) return;
-        p.name = next.trim().slice(0, 120);
-        Store.saveHand(p).then(() => {
-          renderPackList();
-          renderPackSelect();
-        });
-      };
-      actions.appendChild(rename);
-      const del = document.createElement('button');
-      del.className = 'pack-del';
-      del.type = 'button';
-      del.setAttribute('aria-label', 'Delete ' + p.name);
-      del.textContent = '×';
-      del.onclick = (ev) => {
-        ev.stopPropagation();
-        if (!confirm('Delete "' + p.name + '"?')) return;
-        Store.deleteHand(p.id).then((list) => {
-          S.packs = list;
-          if (S.activeId === p.id) S.activeId = list[0]?.id || null;
-          renderPackList();
-          renderPackSelect();
-        });
-      };
-      actions.appendChild(del);
-    }
+  const actions = document.createElement('div');
+  actions.className = 'pack-actions';
+  if (!guest) {
+    const rename = document.createElement('button');
+    rename.className = 'pack-act';
+    rename.type = 'button';
+    rename.setAttribute('aria-label', 'Rename ' + p.name);
+    rename.textContent = '✎';
+    rename.onclick = (ev) => {
+      ev.stopPropagation();
+      const next = prompt('Rename this hand', p.name);
+      if (!next || !next.trim() || next.trim() === p.name) return;
+      p.name = next.trim().slice(0, 120);
+      Store.saveHand(p).then(() => {
+        renderPackList();
+        renderPackSelect();
+      });
+    };
+    actions.appendChild(rename);
+    const del = document.createElement('button');
+    del.className = 'pack-del';
+    del.type = 'button';
+    del.setAttribute('aria-label', 'Delete ' + p.name);
+    del.textContent = '×';
+    del.onclick = (ev) => {
+      ev.stopPropagation();
+      if (!confirm('Delete "' + p.name + '"?')) return;
+      Store.deleteHand(p.id).then((list) => {
+        S.packs = list;
+        if (S.activeId === p.id) S.activeId = allPacks()[0]?.id || null;
+        renderPackList();
+        renderPackSelect();
+      });
+    };
+    actions.appendChild(del);
+  }
+  if (!p.builtin) {
     const exp = document.createElement('button');
     exp.className = 'pack-act';
     exp.type = 'button';
@@ -94,39 +113,86 @@ export function renderPackList() {
       PackShare.exportPackFile(p);
     };
     actions.appendChild(exp);
-    li.appendChild(actions);
-    const select = () => {
-      S.activeId = p.id;
-      renderPackList();
-      renderPackSelect();
-      onSelect(p);
-    };
-    li.onclick = select;
-    li.onkeydown = (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
-        ev.preventDefault();
-        select();
-      }
-    };
-    ul.appendChild(li);
-  });
+  }
+  li.appendChild(actions);
+  const select = () => {
+    S.activeId = p.id;
+    renderPackList();
+    renderPackSelect();
+    onSelect(p);
+  };
+  li.onclick = select;
+  li.onkeydown = (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      select();
+    }
+  };
+  ul.appendChild(li);
+}
+
+export function renderPackList() {
+  const ul = $('#packList');
+  if (!ul) return;
+  const builtins = builtinPacks();
+  const mine = visibleUserPacks();
+  const count = $('#packCount');
+  if (count) count.textContent = String(builtins.length + mine.length);
+  ul.innerHTML = '';
+  if (!builtins.length && !mine.length) {
+    ul.innerHTML = '<li class="empty">No hands yet.</li>';
+    return;
+  }
+  if (builtins.length) {
+    const head = document.createElement('li');
+    head.className = 'plist-label';
+    head.textContent = 'Ready styles';
+    ul.appendChild(head);
+    builtins.forEach((p) => appendPackRow(ul, p));
+  }
+  if (mine.length) {
+    const head = document.createElement('li');
+    head.className = 'plist-label';
+    head.textContent = 'My hands';
+    ul.appendChild(head);
+    mine.forEach((p) => appendPackRow(ul, p));
+  }
 }
 
 export function renderPackSelect() {
   const sel = $('#wPack');
   if (!sel) return;
   sel.innerHTML = '';
-  if (!S.packs.length) {
-    sel.innerHTML = '<option value="">— no hand yet —</option>';
+  const builtins = builtinPacks();
+  const mine = visibleUserPacks();
+  if (!builtins.length && !mine.length) {
+    sel.innerHTML = '<option value="">— no style yet —</option>';
     return;
   }
-  S.packs.forEach((p) => {
-    const o = document.createElement('option');
-    o.value = p.id;
-    o.textContent = p.name;
-    if (p.id === S.activeId) o.selected = true;
-    sel.appendChild(o);
-  });
+  if (builtins.length) {
+    const og = document.createElement('optgroup');
+    og.label = 'Ready styles';
+    builtins.forEach((p) => {
+      const o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = p.name + (p.quality === 'best' ? ' ★' : '');
+      if (p.id === S.activeId) o.selected = true;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
+  if (mine.length) {
+    const og = document.createElement('optgroup');
+    og.label = 'My hands';
+    mine.forEach((p) => {
+      const o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = p.name;
+      if (p.id === S.activeId) o.selected = true;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
   syncPenSwatches();
 }
 
@@ -171,7 +237,14 @@ export function wireHands() {
   }
 
   if (importBtn && importInput) {
-    importBtn.onclick = () => importInput.click();
+    importBtn.onclick = () => {
+      if (!Session.isSignedIn()) {
+        if (onNeedSignIn) onNeedSignIn();
+        else card($('#homeMsg') || $('#writeMsg'), 'Sign in to import a hand.', 'bad');
+        return;
+      }
+      importInput.click();
+    };
     importInput.onchange = async () => {
       const file = (importInput.files || [])[0];
       importInput.value = '';
@@ -196,7 +269,12 @@ export function wireHands() {
 
   if (!addPages || !addPagesInput) return;
   addPages.onclick = () => {
-    if (!activePack() || activePack().id === 'pk_demo' || activePack().readOnly) {
+    if (!Session.isSignedIn()) {
+      if (onNeedSignIn) onNeedSignIn();
+      else card($('#homeMsg') || $('#buildMsg'), 'Sign in to add pages to your hand.', 'bad');
+      return;
+    }
+    if (!activePack() || isGuestStyle(activePack())) {
       card($('#homeMsg') || $('#buildMsg'), 'Save your own hand first. Then add more of its pages here.');
       return;
     }

@@ -87,6 +87,22 @@ async function main() {
     under.length ? String(under[0].y) : 'none');
   check('the page draws no font text', !(pages[0]._fontWrites && pages[0]._fontWrites()));
 
+  const Presets = await loadLib('presets', 'Presets');
+  const ready = Presets.list()[0];
+  const guest = Rendering.renderPages({
+    pack: ready,
+    text: '# Notes\nHello ready style',
+    size: 32,
+    jitter: 0.35,
+    seed: 4,
+    penColour: ready.penColours[0],
+    paper: 'ruled',
+    fontFamily: ready.fontFamily,
+    watermark: true,
+  });
+  check('ready styles render without glyphs', Array.isArray(guest) && guest.length >= 1);
+  check('ready styles use the font path', !!(guest[0]._fontWrites && guest[0]._fontWrites() > 0));
+
   const again = Rendering.renderPages({
     pack: pack, text: 'a a a', size: 28, jitter: 0.55, seed: 5,
     penColour: '#1a2744', paper: 'plain', watermark: false,
