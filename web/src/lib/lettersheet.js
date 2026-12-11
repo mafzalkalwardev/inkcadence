@@ -550,73 +550,6 @@ function paintPracticeStroke(ctx, x, y, w, h, seed) {
   ctx.restore();
 }
 
-function pdfFromJpegs(images) {
-  var objects = [];
-  function add(body) { objects.push(body); return objects.length; }
-  var kids = [];
-  images.forEach(function (im) {
-    var media = '0 0 595.28 841.89';
-    var content = 'q\n595.28 0 0 841.89 0 0 cm\n/Im0 Do\nQ\n';
-    var contentId = add('<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream');
-    var imgId = add(null);
-    var pageId = add(
-      '<< /Type /Page /Parent PARENT 0 R /MediaBox [' + media + '] /Contents ' + contentId +
-      ' 0 R /Resources << /XObject << /Im0 ' + imgId + ' 0 R >> >> >>'
-    );
-    kids.push(pageId);
-    objects[imgId - 1] = {
-      jpeg: im.jpeg,
-      dict: '<< /Type /XObject /Subtype /Image /Width ' + im.width + ' /Height ' + im.height +
-        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.jpeg.length + ' >>\nstream\n'
-    };
-  });
-  var pagesId = add('<< /Type /Pages /Count ' + kids.length + ' /Kids [' + kids.map(function (id) { return id + ' 0 R'; }).join(' ') + '] >>');
-  objects[pagesId - 1] = objects[pagesId - 1].replace('PARENT', String(pagesId));
-  kids.forEach(function (id) {
-    objects[id - 1] = objects[id - 1].replace('PARENT', String(pagesId));
-  });
-  var catalogId = add('<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>');
-  var chunks = ['%PDF-1.4\n'];
-  var offsets = [0];
-  var cursor = chunks[0].length;
-  objects.forEach(function (obj, i) {
-    offsets.push(cursor);
-    var head = (i + 1) + ' 0 obj\n';
-    var tail = '\nendobj\n';
-    if (obj && obj.jpeg) {
-      var text = head + obj.dict;
-      chunks.push(text);
-      chunks.push(obj.jpeg);
-      chunks.push('\nendstream' + tail);
-      cursor += text.length + obj.jpeg.length + ('\nendstream' + tail).length;
-    } else {
-      var block = head + obj + tail;
-      chunks.push(block);
-      cursor += block.length;
-    }
-  });
-  var xrefAt = cursor;
-  var xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
-  for (var i = 1; i < offsets.length; i++) {
-    xref += ('0000000000' + offsets[i]).slice(-10) + ' 00000 n \n';
-  }
-  var trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root ' + catalogId + ' 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF';
-  chunks.push(xref + trailer);
-  var total = 0;
-  chunks.forEach(function (c) { total += c.length || c.byteLength; });
-  var out = new Uint8Array(total);
-  var pos = 0;
-  chunks.forEach(function (c) {
-    if (typeof c === 'string') {
-      for (var k = 0; k < c.length; k++) out[pos++] = c.charCodeAt(k) & 255;
-    } else {
-      out.set(c, pos);
-      pos += c.length;
-    }
-  });
-  return out;
-}
-
 var FULL_CHARS = LOWER + UPPER + DIGITS + SYMBOLS;
 
 const LetterSheet = {
@@ -633,7 +566,6 @@ const LetterSheet = {
   read: read,
   paintWarp: paintWarp,
   paintPracticeStroke: paintPracticeStroke,
-  pdfFromJpegs: pdfFromJpegs,
   measureInk: measureInk,
   cellPixels: cellPixels
 };

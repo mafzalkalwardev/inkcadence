@@ -71,7 +71,7 @@ async function main() {
     seed: 5,
     penColour: '#1a2744',
     paper: 'plain',
-    watermark: false,
+    disclosure: false,
     pageNumbers: false,
     trace: trace,
   });
@@ -98,36 +98,36 @@ async function main() {
     penColour: ready.penColours[0],
     paper: 'ruled',
     fontFamily: ready.fontFamily,
-    watermark: true,
+    disclosure: true,
   });
   check('ready styles render without glyphs', Array.isArray(guest) && guest.length >= 1);
   check('ready styles use the font path', !!(guest[0]._fontWrites && guest[0]._fontWrites() > 0));
 
   const again = Rendering.renderPages({
     pack: pack, text: 'a a a', size: 28, jitter: 0.55, seed: 5,
-    penColour: '#1a2744', paper: 'plain', watermark: false,
+    penColour: '#1a2744', paper: 'plain', disclosure: false,
   });
   const other = Rendering.renderPages({
     pack: pack, text: 'a a a', size: 28, jitter: 0.55, seed: 11,
-    penColour: '#1a2744', paper: 'plain', watermark: false,
+    penColour: '#1a2744', paper: 'plain', disclosure: false,
   });
   check('the same seed gives the same page', again[0].toBuffer().equals(Rendering.renderPages({
     pack: pack, text: 'a a a', size: 28, jitter: 0.55, seed: 5,
-    penColour: '#1a2744', paper: 'plain', watermark: false,
+    penColour: '#1a2744', paper: 'plain', disclosure: false,
   })[0].toBuffer()));
   check('a different seed gives a different page', !again[0].toBuffer().equals(other[0].toBuffer()));
 
   const ruled = Rendering.renderPages({
     pack: pack, text: 'a', size: 28, jitter: 0, seed: 1,
-    penColour: '#1a2744', paper: 'ruled', watermark: false,
+    penColour: '#1a2744', paper: 'ruled', disclosure: false,
   })[0];
   const plain = Rendering.renderPages({
     pack: pack, text: 'a', size: 28, jitter: 0, seed: 1,
-    penColour: '#1a2744', paper: 'plain', watermark: false,
+    penColour: '#1a2744', paper: 'plain', disclosure: false,
   })[0];
   const grid = Rendering.renderPages({
     pack: pack, text: 'a', size: 28, jitter: 0, seed: 1,
-    penColour: '#1a2744', paper: 'grid', watermark: false,
+    penColour: '#1a2744', paper: 'grid', disclosure: false,
   })[0];
   const cool = (canvas) => count(canvas, (r, g, b) => b > r + 6 && b > 180 && r > 150).n;
   const ruledN = cool(ruled);
@@ -145,7 +145,7 @@ async function main() {
     seed: 2,
     penColour: '#1a2744',
     paper: 'plain',
-    watermark: false,
+    disclosure: false,
   });
   check('long text continues onto another page', many.length >= 2, String(many.length));
 

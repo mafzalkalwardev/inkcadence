@@ -53,7 +53,7 @@ async function main() {
     seed: 2,
     penColour: '#1a2744',
     paper: 'plain',
-    watermark: false,
+    disclosure: false,
     pageNumbers: false,
   });
   check('the demo hand writes the starter page', pages.length === 1 && pages[0].width > 100);

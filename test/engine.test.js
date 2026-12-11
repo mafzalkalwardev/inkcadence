@@ -69,6 +69,7 @@ async function main() {
     CharCNN: await loadLib('charcnn', 'CharCNN'),
     Harvest: await loadLib('harvest', 'Harvest'),
     Assignment: await loadLib('assignment', 'Assignment'),
+    Export: await loadLib('export', 'Export'),
   };
 
   console.log('\n-- engine: imaging / glyphs / render helpers --');
@@ -114,11 +115,13 @@ const pages = sb.Rendering.renderPages({
   seed: 7,
   penColour: '#1b2a4a',
   paper: 'ruled',
-  watermark: false,
+  disclosure: false,
 });
 check('renderPages returns canvases', Array.isArray(pages) && pages.length >= 1);
-check('exportPrintDocument html', typeof sb.Rendering.exportPrintDocument === 'function' &&
-  /page-break-after/.test(sb.Rendering.exportPrintDocument(pages, 't')));
+check('Export.printDocument html', typeof sb.Export.printDocument === 'function' &&
+  /page-break-after/.test(sb.Export.printDocument(pages, 't')) &&
+  sb.Export.printDocument(pages, 't').includes('AI-assisted handwriting'));
+check('Rendering no longer owns print HTML', !sb.Rendering.exportPrintDocument);
 
 // QA helper (Node can require the ESM via dynamic import in modern Node — use inline mirror)
 const total = sb.Glyphs.CHARS.length;

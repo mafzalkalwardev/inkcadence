@@ -1,5 +1,6 @@
 'use strict';
-/* PNG and PDF exports keep the AI-assisted note, and the footer can be turned off. */
+/* PNG and PDF exports keep the AI-assisted note, and the footer can be turned off.
+   Disclosure lives in Export: callers cannot skip file metadata. */
 
 const fs = require('fs');
 const path = require('path');
@@ -60,8 +61,12 @@ function unzip(bytes) {
 async function main() {
   console.log('\n-- export: provenance, A4, footer --');
   installDocument(() => createCanvas(1, 1));
-  const PackShare = await loadLib('packshare', 'PackShare');
+  const Export = await loadLib('export', 'Export');
   const Rendering = await loadLib('render', 'Rendering');
+  const PackShare = await loadLib('packshare', 'PackShare');
+
+  check('PackShare no longer owns page exports', !PackShare.canvasToPng && !PackShare.pagesToPdfBlob && !PackShare.zipStore);
+  check('Export owns Disclosure constants', Export.DISCLOSURE === 'AI-assisted handwriting' && Export.SOFTWARE === 'Inkcadence');
 
   const letters = 'written with AI assistance'.replace(/ /g, '').split('');
   const unique = [...new Set(letters)];
@@ -82,7 +87,7 @@ async function main() {
     pageNumbers: false,
   };
   const on = Rendering.renderPages(opts);
-  const off = Rendering.renderPages(Object.assign({}, opts, { watermark: false }));
+  const off = Rendering.renderPages(Object.assign({}, opts, { disclosure: false }));
   const footOn = darkInBand(on[0], on[0].height - 90);
   const footOff = darkInBand(off[0], off[0].height - 90);
   console.log('  info footer ink', footOn, footOff);
@@ -90,27 +95,28 @@ async function main() {
   check('the note can be turned off', footOff < footOn);
 
   const writeJs = fs.readFileSync(path.join(__dirname, '..', 'web', 'src', 'screens', 'write.js'), 'utf8');
-  check('the note checkbox starts checked', /id="wMark" checked/.test(writeJs));
+  check('the note checkbox starts checked', /id="wDisclosure" checked/.test(writeJs));
+  check('write screen prints through Export', writeJs.includes('Export.openPrint') && writeJs.includes('Export.downloadPdf'));
 
-  const png = PackShare.canvasToPng(on[0]);
-  const text = PackShare.readPngText(png);
+  const png = Export.canvasToPng(on[0]);
+  const text = Export.readPngText(png);
   check('PNG Software is Inkcadence', text.Software === 'Inkcadence', JSON.stringify(text));
   check('PNG Comment is the AI-assisted note', text.Comment === 'AI-assisted handwriting');
-  check('PNG metadata stays when the footer is off', PackShare.readPngText(PackShare.canvasToPng(off[0])).Comment === 'AI-assisted handwriting');
+  check('PNG metadata stays when the footer is off', Export.readPngText(Export.canvasToPng(off[0])).Comment === 'AI-assisted handwriting');
 
-  const zip = PackShare.zipStore([
+  const zip = Export.zipStore([
     { name: 'notes_p1.png', bytes: png },
-    { name: 'notes_p2.png', bytes: PackShare.canvasToPng(on[0]) },
+    { name: 'notes_p2.png', bytes: Export.canvasToPng(on[0]) },
   ]);
   check('several PNGs travel as one zip', zip[0] === 0x50 && zip[1] === 0x4b);
   const files = unzip(zip);
   check('the zip holds each page', files.length === 2 && files[0].name === 'notes_p1.png' && files[1].name === 'notes_p2.png');
-  check('a page inside the zip still has the note', PackShare.readPngText(files[0].data).Comment === 'AI-assisted handwriting');
+  check('a page inside the zip still has the note', Export.readPngText(files[0].data).Comment === 'AI-assisted handwriting');
 
   const blank = createCanvas(1240, 1754);
   blank.getContext('2d').fillStyle = '#fdfcf7';
   blank.getContext('2d').fillRect(0, 0, 1240, 1754);
-  const pdfBlob = await PackShare.pagesToPdfBlob([on[0], blank]);
+  const pdfBlob = await Export.pagesToPdfBlob([on[0], blank]);
   const pdf = new Uint8Array(await pdfBlob.arrayBuffer());
   const pdfText = Buffer.from(pdf).toString('latin1');
   check('PDF Producer is Inkcadence', pdfText.includes('/Producer (Inkcadence)'));
@@ -120,6 +126,14 @@ async function main() {
   const outDir = path.join(__dirname, 'fixtures', 'out');
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'a4-export.pdf'), pdf);
+
+  const sheetPdf = Export.pdfFromJpegs([{ width: 4, height: 4, jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) }]);
+  const sheetText = Buffer.from(sheetPdf).toString('latin1');
+  check('letter-sheet PDF shares the writer', sheetText.includes('%PDF-1.4') && sheetText.includes('/Producer (Inkcadence)'));
+  check('letter-sheet PDF has no AI Subject', !sheetText.includes('/Subject (AI-assisted handwriting)'));
+
+  const printHtml = Export.printDocument(on, 't');
+  check('print HTML carries Disclosure meta', /page-break-after/.test(printHtml) && printHtml.includes('AI-assisted handwriting'));
 
   console.log('\n' + '='.repeat(52));
   console.log('  passed: ' + pass + '   failed: ' + failures.length);

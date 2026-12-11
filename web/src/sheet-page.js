@@ -1,4 +1,5 @@
 import { LetterSheet } from './lib/lettersheet.js';
+import { Export } from './lib/export.js';
 
 const params = new URLSearchParams(location.search);
 const raw = params.get('chars');
@@ -40,13 +41,8 @@ document.getElementById('pdfBtn').onclick = () => {
     for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
     return { width: canvas.width, height: canvas.height, jpeg };
   });
-  const bytes = LetterSheet.pdfFromJpegs(images);
-  const blob = new Blob([bytes], { type: 'application/pdf' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = raw ? 'inkcadence-fill-in-sheet.pdf' : 'inkcadence-letter-sheet.pdf';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  const bytes = Export.pdfFromJpegs(images);
+  Export.downloadBytes(bytes, raw ? 'inkcadence-fill-in-sheet.pdf' : 'inkcadence-letter-sheet.pdf', 'application/pdf');
 };
 
 window.addEventListener('beforeprint', refreshPrintImages);

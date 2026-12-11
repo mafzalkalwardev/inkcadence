@@ -96,7 +96,7 @@ async function main() {
     seed: 4,
     penColour: '#1b2a4a',
     paper: 'ruled',
-    watermark: false,
+    disclosure: false,
   });
   const ink = inkCount(pages[0]);
   console.log('  info ink samples', ink);
@@ -117,7 +117,7 @@ async function main() {
       size: 28,
       jitter: 0,
       seed: 1,
-      watermark: false,
+      disclosure: false,
     });
   } catch (e) {
     blocked = e;

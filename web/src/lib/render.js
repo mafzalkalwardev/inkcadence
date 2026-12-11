@@ -396,7 +396,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var headingStyle = opts.headingStyle || pack.headingStyle || 'underline';
     if (head && head.underline === false) headingStyle = 'none';
     else if (head && head.underline) headingStyle = 'underline';
-    var watermark = opts.watermark !== false;
+    var disclosure = opts.disclosure !== false;
     var continuity = opts.continuity !== false;
     var pageNumbers = !!opts.pageNumbers;
     var shearBase = opts.slant != null
@@ -465,7 +465,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var ln = lines[i];
       var h = ln.heading ? letterGap * 1.45 : letterGap;
       if (y + h > bottom) {
-        if (watermark) stamp(ctx, W, H);
+        if (disclosure) stamp(ctx, W, H);
         r = newPage();
       }
       if (!ln.text) { y += letterGap * 0.7; continue; }
@@ -501,7 +501,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       y += h;
     }
 
-    if (watermark) stamp(ctx, W, H, pack, colour, shearBase, opts.trace, family);
+    if (disclosure) stamp(ctx, W, H, pack, colour, shearBase, opts.trace, family);
     return pages;
   }
 
@@ -552,23 +552,9 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     ctx.globalAlpha = 1;
   }
 
-  function exportPrintDocument(pages, title) {
-    var imgs = pages.map(function (c) {
-      return '<img src="' + c.toDataURL('image/jpeg', 0.92) + '">';
-    }).join('');
-    var safeTitle = String(title || 'Inkcadence').replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-    return '<!doctype html><html><head><title>' + safeTitle + '</title><style>' +
-      '@page{size:A4;margin:0}body{margin:0;background:#fff}' +
-      'img{display:block;width:210mm;height:297mm;page-break-after:always}' +
-      '</style></head><body>' + imgs + '</body></html>';
-  }
-
   const Rendering = {
     renderPages: renderPages,
     previewLine: previewLine,
-    exportPrintDocument: exportPrintDocument,
     PAGE_W: PAGE_W,
     PAGE_H: PAGE_H,
     pairKern: pairKern,

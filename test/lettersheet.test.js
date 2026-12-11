@@ -125,9 +125,11 @@ async function main() {
   const fillRead = LetterSheet.read(phonePhoto(fillCanvas, LetterSheet.paintWarp), { chars: wanted });
   check('fill-in photo reads those characters', wanted.every((ch) => fillRead.glyphs.some((g) => g.ch === ch)) && fillRead.kind === 'fill-in');
 
-  const pdf = LetterSheet.pdfFromJpegs([{ width: 4, height: 4, jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) }]);
+  const Export = await loadLib('export', 'Export');
+  const pdf = Export.pdfFromJpegs([{ width: 4, height: 4, jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) }]);
   const head = String.fromCharCode(...pdf.slice(0, 8));
   check('pdf download starts with a PDF header', head === '%PDF-1.4');
+  check('letter sheet no longer owns a PDF writer', !LetterSheet.pdfFromJpegs);
 
   console.log('\n' + '='.repeat(52));
   console.log('  passed: ' + pass + '   failed: ' + failures.length);
