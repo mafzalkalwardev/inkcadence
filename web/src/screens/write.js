@@ -1,6 +1,6 @@
 import { Glyphs } from '../lib/glyphs.js';
 import { Rendering } from '../lib/render.js';
-import { PackShare } from '../lib/packshare.js';
+import { Export } from '../lib/export.js';
 import { Assignment } from '../lib/assignment.js';
 import { S, $, card } from '../ui/shared.js';
 import { activePack, syncPenSwatches } from './hands.js';
@@ -59,7 +59,7 @@ Write the words you want on the page. Pick a ready style, or use your own hand a
       <div class="row step-actions">
         <button type="button" id="btnRender">Write now</button>
         <button type="button" class="ghost" id="btnPrint">Print</button>
-        <label class="small muted mark-toggle"><input type="checkbox" id="wMark" checked> Show the AI-assisted note</label>
+        <label class="small muted mark-toggle"><input type="checkbox" id="wDisclosure" checked> Show the AI-assisted note</label>
       </div>
       <div id="writeMsg" class="write-msg" aria-live="polite"></div>
     </div>
@@ -95,7 +95,7 @@ function collectOpts(pack) {
     paper: $('#wPaper').value,
     paperColour: pack.paper || '#fdfcf7',
     headingStyle: $('#wHeading').value,
-    watermark: $('#wMark').checked,
+    disclosure: $('#wDisclosure').checked,
     fontFamily: pack.fontFamily,
     tracking: pack.tracking,
     continuity: layout.continuity !== false,
@@ -160,7 +160,7 @@ export function wireWrite() {
     };
     applyLayoutToControls();
   }
-  ['wText', 'wPaper', 'wHeading', 'wSize', 'wSlant', 'wJitter', 'wSeed', 'wMark'].forEach((id) => {
+  ['wText', 'wPaper', 'wHeading', 'wSize', 'wSlant', 'wJitter', 'wSeed', 'wDisclosure'].forEach((id) => {
     const el = $('#' + id);
     if (!el) return;
     const evt = el.tagName === 'TEXTAREA' || el.type === 'range' ? 'input' : 'change';
@@ -173,12 +173,9 @@ export function wireWrite() {
   $('#btnRender').onclick = () => writePages({});
   $('#btnPrint').onclick = () => {
     if (!S.lastPages.length) { card($('#writeMsg'), 'Write the page first.', 'bad'); return; }
-    const w = window.open('', '_blank');
-    if (!w) { card($('#writeMsg'), 'Allow pop-ups for print.', 'bad'); return; }
-    const imgs = S.lastPages.map((c) => '<img src="' + c.toDataURL('image/jpeg', 0.92) + '">').join('');
-    w.document.write('<!doctype html><title>Print</title><style>@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:297mm;page-break-after:always}</style>' + imgs);
-    w.document.close();
-    setTimeout(() => { w.focus(); w.print(); }, 400);
+    if (!Export.openPrint(S.lastPages, 'Print')) {
+      card($('#writeMsg'), 'Allow pop-ups for print.', 'bad');
+    }
   };
   applyHandDefaults();
 }
@@ -223,18 +220,12 @@ function paintPages(pack, pages) {
   dl.className = 'ghost tiny';
   dl.type = 'button';
   dl.textContent = 'Download PNGs';
-  dl.onclick = () => {
-    const files = pages.map((c, i) => ({
-      name: base + '_p' + (i + 1) + '.png',
-      bytes: PackShare.canvasToPng(c),
-    }));
-    PackShare.downloadBytes(PackShare.zipStore(files), base + '.zip', 'application/zip');
-  };
+  dl.onclick = () => Export.downloadPngZip(pages, base);
   const pdf = document.createElement('button');
   pdf.className = 'ghost tiny';
   pdf.type = 'button';
   pdf.textContent = 'Download PDF';
-  pdf.onclick = () => PackShare.downloadPdf(pages, base + '.pdf');
+  pdf.onclick = () => Export.downloadPdf(pages, base + '.pdf');
   bar.appendChild(dl);
   bar.appendChild(pdf);
   host.appendChild(bar);

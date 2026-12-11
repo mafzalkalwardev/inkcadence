@@ -237,7 +237,7 @@ async function main() {
       penColour: harvestPack.penColours[0],
       paperColour: harvestPack.paper,
       paper: harvestPack.paperStyle || 'ruled',
-      watermark: false,
+      disclosure: false,
     });
     check('harvest-only render pages', harvestPages.length >= 1, String(harvestPages.length));
     const hbuf = harvestPages[0].toBuffer('image/png');
@@ -282,7 +282,7 @@ async function main() {
     penColour: pack.penColours[0],
     paperColour: pack.paper,
     paper: 'ruled',
-    watermark: true,
+    disclosure: true,
     trace,
   });
   check('render produced pages', pages.length >= 1, String(pages.length));

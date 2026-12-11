@@ -647,7 +647,7 @@ export function wireGuide(showScreen) {
         penColour: (pack.penColours && pack.penColours[0]) || '#1b2a4a',
         paper: 'ruled',
         paperColour: pack.paper || '#fdfcf7',
-        watermark: false,
+        disclosure: false,
       });
       const host = $('#tryPreview');
       host.innerHTML = '';
