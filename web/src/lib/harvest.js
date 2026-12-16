@@ -11,7 +11,10 @@ var FREQ = 'etaoinshrdlcumwfgypbvkjxqzETAOINSHRDLCUMWFGYPBVKJXQZ0123456789';
     return c;
   }
 
-  /* Colour-aware ink: keep dark pens (incl. blue/green), drop rule lines + highlighter. */
+  /* Colour-aware ink: keep dark pens (incl. blue/green), drop rule lines + highlighter.
+     Uses a local background grid so uneven phone lighting (vignette, shadows,
+     uneven illumination) does not hide ink in darker regions. One global paper
+     estimate thresholds shadowed paper as ink or misses ink on it. */
   function inkMask(src, maxW) {
     var scale = Math.min(1, (maxW || 900) / src.width);
     var w = Math.max(32, Math.round(src.width * scale));
@@ -21,36 +24,73 @@ var FREQ = 'etaoinshrdlcumwfgypbvkjxqzETAOINSHRDLCUMWFGYPBVKJXQZ0123456789';
     ctx.drawImage(src, 0, 0, w, h);
     var img = ctx.getImageData(0, 0, w, h);
     var d = img.data, n = w * h;
-    var lum = new Float32Array(n), hist = new Uint32Array(256), i, p;
+    var lum = new Float32Array(n), i, p;
     for (i = 0, p = 0; i < d.length; i += 4, p++) {
-      var L = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
-      lum[p] = L;
-      hist[L | 0]++;
+      lum[p] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
     }
-    /* Paper from bright tail — ignore dark desk/shadow corners. */
-    var paper = 200, acc = 0, target = n * 0.02;
-    for (i = 255; i >= 0; i--) {
-      acc += hist[i];
-      if (acc >= target) { paper = i; break; }
+
+    /* Local background grid: per-cell paper brightness (bright 80th
+       percentile ignores ink and blown highlights), bilinearly interpolated
+       per pixel so each pixel is thresholded against its own neighbourhood. */
+    var cs = 48;
+    var cols = Math.ceil(w / cs), rows = Math.ceil(h / cs);
+    var bg = new Float32Array(cols * rows);
+    var gx, gy, x0, y0, x1, y1, px, py, k, hist, total, acc, target, paperCell;
+    for (gy = 0; gy < rows; gy++) {
+      y0 = gy * cs; y1 = Math.min(h, y0 + cs);
+      for (gx = 0; gx < cols; gx++) {
+        x0 = gx * cs; x1 = Math.min(w, x0 + cs);
+        hist = new Uint32Array(256); total = 0;
+        for (py = y0; py < y1; py++) {
+          var base = py * w;
+          for (px = x0; px < x1; px++) hist[lum[base + px] | 0]++;
+          total += (x1 - x0);
+        }
+        acc = 0; target = total * 0.8; paperCell = 200;
+        for (k = 255; k >= 0; k--) {
+          acc += hist[k];
+          if (acc >= target) { paperCell = k; break; }
+        }
+        bg[gy * cols + gx] = paperCell;
+      }
     }
-    /* Phone photos often have warmer/dimmer paper — widen ink cut. */
-    var cut = paper - (paper < 190 ? 36 : 48);
-    if (paper < 170) cut = paper - 28;
+
     var mask = new Uint8Array(n);
-    for (p = 0, i = 0; p < n; p++, i += 4) {
-      var r = d[i], g = d[i + 1], b = d[i + 2];
-      var L2 = lum[p];
-      if (L2 >= cut) { mask[p] = 0; continue; }
-      var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      var sat = mx ? (mx - mn) / mx : 0;
-      /* Fluorescent highlighter wash */
-      if (L2 > 135 && sat > 0.28) { mask[p] = 0; continue; }
-      /* Pale ruled / grid print (light blue-grey, not dark enough to be pen) */
-      if (L2 > 155 && b >= r - 5 && b >= g - 5 && sat < 0.35) { mask[p] = 0; continue; }
-      /* Soft shadow fringe: mid-dark, nearly grey */
-      if (L2 > 145 && sat < 0.08) { mask[p] = 0; continue; }
-      mask[p] = 1;
+    var offset = 34;
+    var y, x, gxf, gyf, gx0, gy0, gx1, gy1, fx, fy, b00, b10, b01, b11, localBg;
+    var L2, r, g, b, mx, mn, sat;
+    p = 0;
+    for (y = 0; y < h; y++) {
+      gyf = y / cs; gy0 = gyf | 0; gy1 = Math.min(gy0 + 1, rows - 1); fy = gyf - gy0;
+      var base = y * w;
+      for (x = 0; x < w; x++, p++, i += 4) {
+        gxf = x / cs; gx0 = gxf | 0; gx1 = Math.min(gx0 + 1, cols - 1); fx = gxf - gx0;
+        b00 = bg[gy0 * cols + gx0];
+        b10 = bg[gy0 * cols + gx1];
+        b01 = bg[gy1 * cols + gx0];
+        b11 = bg[gy1 * cols + gx1];
+        localBg = b00 * (1 - fx) * (1 - fy) + b10 * fx * (1 - fy) +
+                  b01 * (1 - fx) * fy + b11 * fx * fy;
+        L2 = lum[p];
+        if (L2 >= localBg - offset) { mask[p] = 0; continue; }
+        r = d[i]; g = d[i + 1]; b = d[i + 2];
+        mx = Math.max(r, g, b); mn = Math.min(r, g, b);
+        sat = mx ? (mx - mn) / mx : 0;
+        /* Fluorescent highlighter wash */
+        if (L2 > 135 && sat > 0.28) { mask[p] = 0; continue; }
+        /* Pale ruled / grid print (light blue-grey, not dark enough to be pen) */
+        if (L2 > 155 && b >= r - 5 && b >= g - 5 && sat < 0.35) { mask[p] = 0; continue; }
+        /* Soft shadow fringe: mid-dark, nearly grey */
+        if (L2 > 145 && sat < 0.08) { mask[p] = 0; continue; }
+        mask[p] = 1;
+      }
     }
+
+    /* paper estimate for reporting / alpha scaling = median of cell backgrounds */
+    var bgs = bg.slice();
+    bgs.sort(function (a, b) { return a - b; });
+    var paper = bgs[Math.floor(bgs.length / 2)] || 200;
+
     suppressRuledRows(mask, w, h);
     return { mask: mask, lum: lum, w: w, h: h, scale: scale, paper: paper, canvas: c };
   }

@@ -219,6 +219,26 @@ async function main() {
   check('the hand kept from the second page has no photo of the page',
     !JSON.stringify(hand.stats || {}).includes('data:image') && !hand.stats.thumbs);
 
+  /* Local background: uneven lighting (bright left, shadowed right). Ink is
+     detected on both sides, and shadowed background is not mistaken for ink. */
+  {
+    const g = createCanvas(600, 300);
+    const gx = g.getContext('2d');
+    gx.fillStyle = '#f0f0f0'; gx.fillRect(0, 0, 300, 300);
+    gx.fillStyle = '#6e6e6e'; gx.fillRect(300, 0, 600, 300);
+    gx.fillStyle = '#323232';
+    gx.fillRect(100, 120, 20, 20);   /* ink on bright side */
+    gx.fillRect(500, 120, 20, 20);   /* ink on shadowed side */
+    const res = Harvest.inkMask(g);
+    const w = res.w;
+    const inkBright = res.mask[120 * w + 110] > 0;
+    const inkDim = res.mask[120 * w + 510] > 0;
+    const bgDim = res.mask[120 * w + 400] > 0; /* shadowed background, no ink */
+    check('local bg: ink detected on bright paper', inkBright);
+    check('local bg: ink detected on shadowed paper', inkDim);
+    check('local bg: shadowed background not mistaken for ink', !bgDim);
+  }
+
   console.log('\n' + '='.repeat(52));
   console.log('  passed: ' + pass + '   failed: ' + failures.length);
   if (failures.length) {
