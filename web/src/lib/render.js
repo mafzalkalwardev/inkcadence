@@ -2,6 +2,7 @@
 'use strict';
 import { Glyphs } from './glyphs.js';
 import { Generate } from './generate.js';
+import { Variants } from './variants.js';
 var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
 
   function makeRng(seed) {
@@ -117,7 +118,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     return out;
   }
 
-  function pickVariant(list, r, prev) {
+  function pickVariant(list, r, prev, pack) {
     if (!list || !list.length) return null;
     if (list.length === 1) return list[0];
     var best = [];
@@ -130,7 +131,14 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var from = best.length ? best : list;
     for (i = 0; i < from.length; i++) if (from[i] !== prev) pool.push(from[i]);
     if (!pool.length) pool = from;
-    return pool[(r() * pool.length) | 0];
+    /* Round-robin the start offset so every variant gets used over a line,
+       not just the ones the RNG keeps landing on. Still jittered so the
+       sequence is not a rigid cycle. */
+    pack = pack || {};
+    pack.__pickIndex = pack.__pickIndex || {};
+    var ch = list[0] && list[0].ch;
+    var idx = (pack.__pickIndex[ch] = (pack.__pickIndex[ch] || 0) + 1);
+    return pool[(Math.floor(r() * pool.length) + idx) % pool.length];
   }
 
   function clamp(n, lo, hi) {
@@ -236,7 +244,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
 
       x += pairKern(prev, ch, size);
 
-      var g = pickVariant(list, r, last[ch]);
+      var g = pickVariant(list, r, last[ch], opts && opts.pack);
       last[ch] = g;
       var jp = glyphJitterProfile(ch);
       var sc = m.scale * (1 + clamp(gauss(r) * jitter * 0.08, -0.12, 0.12));
@@ -376,6 +384,12 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       throw new Error('This hand has no letters yet.');
     }
     blockIfNeeded(pack, text);
+    /* Grow every source glyph into a few elastic variants so the same letter
+       is not painted identically twice. Layout metrics are unchanged. */
+    if (useGlyphs) Variants.expandVariants(pack);
+    /* Per-render variant cursor so the same seed always picks the same
+       variant sequence, while variants still round-robin within a page. */
+    pack.__pickIndex = {};
     var size = opts.size || 34;
     var jitter = opts.jitter == null ? 0.55 : opts.jitter;
     /* Neat pages from training → calmer hand; messy → more drift. */
@@ -482,6 +496,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
           letterExtra: space.letterExtra * (fs / size),
           wobble: space.wobble * (fs / size),
           pen: ln.heading && head ? head.pen : '',
+          pack: pack,
           trace: opts.trace
         });
         lineW = drawn.x;
@@ -509,6 +524,8 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var pack = opts.pack || {};
     var text = (opts.text || 'The quick brown fox writes neatly.').slice(0, 64);
     blockIfNeeded(pack, text);
+    if (!!(pack.glyphs && pack.glyphs.length)) Variants.expandVariants(pack);
+    pack.__pickIndex = {};
     var size = opts.size || 30;
     var colour = opts.penColour || (pack.penColours && pack.penColours[0]) || '#1b2a4a';
     var jitter = opts.jitter != null ? opts.jitter : (pack.defaultJitter || 0.4);
