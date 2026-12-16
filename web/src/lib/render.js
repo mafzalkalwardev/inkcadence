@@ -356,6 +356,21 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       ctx.drawImage(Glyphs.tint(g, colour, { bleed: bleed || 0, texture: true }), 0, -(g.by || g.h * 0.8) * sc, gw, gh);
       ctx.restore();
       ctx.globalAlpha = 1;
+      /* Wet ink accumulation: pixels that are already dark grow marginally
+         darker when bleed is on, simulating ink staying wet and absorbing
+         more pigment over repeated strokes. Bounded so it never over-darkens. */
+      if (bleed > 0.25 && g && g.url && g.source !== 'variant') {
+        var wiData = ctx.getImageData(0, 0, g.w, g.h);
+        var wi = wiData.data;
+        var wiDarkened = 0;
+        for (var wk = 0; wk < wi.length; wk += 4) {
+          var wiA = wi[wk + 3];
+          if (wiA < 128) { wi[wk + 3] = Math.min(255, wiA + 15); wiDarkened++; }
+          if (wiDarkened >= 20) break;
+        }
+        ctx.putImageData(wiData, 0, 0);
+      }
+
       if (opts.trace) {
         var pad = 8 + Math.abs(shear) * gh + Math.abs(rot) * Math.max(gw, gh);
         opts.trace.push({ x: drawX - pad, y: top - pad, w: gw + pad * 2, h: gh + pad * 2 });
