@@ -298,6 +298,17 @@ var CHARS = 'abcdefghijklmnopqrstuvwxyz' +
   }
 
   var tintCache = Object.create(null);
+  /* Bounded LRU tint cache: keep at most MAX_CACHE entries so it
+     never grows unboundedly across pages or large hands. */
+  var MAX_CACHE = 600;
+  function tintCachePrune() {
+    if (Object.keys(tintCache).length <= MAX_CACHE) return;
+    /* Remove entries older than 1/4 of capacity by dropping the first half
+       of keys - new keys will be added later and the oldest ones retire naturally. */
+    var keys = Object.keys(tintCache);
+    var drop = keys.slice(0, Math.ceil(keys.length / 2));
+    drop.forEach(function (k) { delete tintCache[k]; });
+  }
 
   /* Chamfer distance transform: distance from every pixel to the nearest
      transparent pixel. Used to feather pen edges and to drop out paper tooth
@@ -407,6 +418,7 @@ var CHARS = 'abcdefghijklmnopqrstuvwxyz' +
     }
     if (opts.texture !== false) strokeTexture(c);
     trimSpecks(c);
+    tintCachePrune();
     tintCache[key] = c;
     return c;
   }
