@@ -3,6 +3,20 @@
 
 const { installDocument, loadLib } = require('./load-lib');
 
+function canvasEqual(a, b) {
+  const ia = a.getContext('2d').getImageData(0, 0, a.width, a.height).data;
+  const ib = b.getContext('2d').getImageData(0, 0, b.width, b.height).data;
+  if (ia.length !== ib.length) return false;
+  for (let k = 0; k < ia.length; k++) if (ia[k] !== ib[k]) return false;
+  return true;
+}
+
+function alphaAt(canvas, x, y) {
+  const img = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  const p = (y * canvas.width + x) * 4;
+  return img.data[p + 3];
+}
+
 let createCanvas;
 try {
   ({ createCanvas } = require('canvas'));
@@ -116,6 +130,15 @@ async function main() {
     penColour: '#1a2744', paper: 'plain', watermark: false,
   })[0].toBuffer()));
   check('a different seed gives a different page', !again[0].toBuffer().equals(other[0].toBuffer()));
+
+  const GlyphsLib = await loadLib('glyphs', 'Glyphs');
+  const softGlyph = glyph('a', 28, 36);
+  const t1 = GlyphsLib.tint(softGlyph, '#1a2744', { bleed: 0, texture: false });
+  const t2 = GlyphsLib.tint(softGlyph, '#1a2744', { bleed: 0, texture: false });
+  check('soft ink: tint is cached and deterministic', canvasEqual(t1, t2));
+  const core = alphaAt(t1, 14, 18);
+  const edge = alphaAt(t1, 4, 18);
+  check('soft ink: stroke edge feathers below the core', core > 0 && edge > 0 && edge < core);
 
   const ruled = Rendering.renderPages({
     pack: pack, text: 'a', size: 28, jitter: 0, seed: 1,

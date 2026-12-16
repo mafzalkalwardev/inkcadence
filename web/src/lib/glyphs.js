@@ -299,19 +299,104 @@ var CHARS = 'abcdefghijklmnopqrstuvwxyz' +
 
   var tintCache = Object.create(null);
 
+  /* Chamfer distance transform: distance from every pixel to the nearest
+     transparent pixel. Used to feather pen edges and to drop out paper tooth
+     more aggressively on thin strokes. Computed once per glyph and cached. */
+  function distanceField(alpha, w, h) {
+    var n = w * h, d = new Uint8ClampedArray(n), i, x, y, p, v, best;
+    var INF = 254;
+    for (i = 0; i < n; i++) d[i] = alpha[i] > 0 ? INF : 0;
+    for (y = 0; y < h; y++) {
+      for (x = 0; x < w; x++) {
+        p = y * w + x;
+        if (d[p] === 0) continue;
+        best = INF;
+        if (x > 0 && d[p - 1] + 1 < best) best = d[p - 1] + 1;
+        if (y > 0 && d[p - w] + 1 < best) best = d[p - w] + 1;
+        if (x > 0 && y > 0 && d[p - w - 1] + 1.414 < best) best = d[p - w - 1] + 1.414;
+        if (x < w - 1 && y > 0 && d[p - w + 1] + 1.414 < best) best = d[p - w + 1] + 1.414;
+        d[p] = best;
+      }
+    }
+    for (y = h - 1; y >= 0; y--) {
+      for (x = w - 1; x >= 0; x--) {
+        p = y * w + x;
+        if (d[p] === 0) continue;
+        best = d[p];
+        if (x < w - 1 && d[p + 1] + 1 < best) best = d[p + 1] + 1;
+        if (y < h - 1 && d[p + w] + 1 < best) best = d[p + w] + 1;
+        if (x < w - 1 && y < h - 1 && d[p + w + 1] + 1.414 < best) best = d[p + w + 1] + 1.414;
+        if (x > 0 && y < h - 1 && d[p + w - 1] + 1.414 < best) best = d[p + w - 1] + 1.414;
+        d[p] = best;
+      }
+    }
+    return d;
+  }
+
+  /* Lazily compute the per-glyph distance field + alpha, cached on the glyph. */
+  function glyphSoft(glyph) {
+    if (glyph._soft) return glyph._soft;
+    var c = glyph._img && (glyph._img.complete || glyph._img.getContext) ? glyph._img : null;
+    if (!c) { glyph._soft = null; return null; }
+    var w = c.width, hh = c.height;
+    var tmp = baseCanvas(w, hh);
+    var tctx = tmp.getContext('2d');
+    var ii, pp;
+    tctx.drawImage(c, 0, 0);
+    var img = tctx.getImageData(0, 0, w, hh);
+    var alpha = new Uint8ClampedArray(w * hh);
+    for (ii = 0, pp = 0; ii < img.data.length; ii += 4, pp++) alpha[pp] = img.data[ii + 3];
+    glyph._soft = { w: w, h: hh, dt: distanceField(alpha, w, hh), alpha: alpha };
+    return glyph._soft;
+  }
+
   function tint(glyph, colour, opts) {
     opts = opts || {};
     var bleed = opts.bleed || 0;
-    var key = glyph.url.length + ':' + glyph.url.slice(-18) + '|' + colour + '|b' + (bleed > 0.2 ? '1' : '0');
+    var tooth = opts.tooth != null ? opts.tooth : 0.05;
+    var key = glyph.url.length + ':' + glyph.url.slice(-18) + '|' + colour + '|b' + (bleed > 0.2 ? '1' : '0') + '|t' + (tooth > 0.02 ? '1' : '0');
     var hit = tintCache[key];
     if (hit) return hit;
 
+    var soft = glyphSoft(glyph);
     var c = baseCanvas(glyph.w, glyph.h);
     var ctx = c.getContext('2d');
+    var i, p, img, d, dt, alpha, dist;
     ctx.fillStyle = colour;
     ctx.fillRect(0, 0, glyph.w, glyph.h);
     ctx.globalCompositeOperation = 'destination-in';
     if (glyph._img && (glyph._img.complete || glyph._img.getContext)) ctx.drawImage(glyph._img, 0, 0);
+
+    /* Feather the pen edge: pixels within ~2px of the edge fade out so strokes
+       look drawn with a soft nib instead of a flat stamp. */
+    if (soft) {
+      img = ctx.getImageData(0, 0, glyph.w, glyph.h);
+      d = img.data;
+      dt = soft.dt;
+      alpha = soft.alpha;
+      for (i = 0, p = 0; i < d.length; i += 4, p++) {
+        if (alpha[p] === 0) { d[i + 3] = 0; continue; }
+        var dist = dt[p];
+        var feather = dist < 2 ? (dist / 2) : 1;
+        d[i + 3] = Math.round(d[i + 3] * feather * (0.86 + 0.14 * ((p * 31) % 100) / 100));
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    /* Paper tooth: random dropout biased toward edges and thin strokes so the
+       paper shows through the ink the way real paper does. */
+    if (soft && tooth > 0) {
+      img = ctx.getImageData(0, 0, glyph.w, glyph.h);
+      d = img.data;
+      for (i = 0, p = 0; i < d.length; i += 4, p++) {
+        if (d[i + 3] < 40) continue;
+        var dist = dt[p];
+        var pDrop = tooth * Math.exp(-dist / 1.6) * (0.5 + 0.5 * ((p * 97) % 100) / 100);
+        if (Math.random() < pDrop) d[i + 3] = 0;
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
     /* Soft pressure fringe without changing glyph bounds. */
     if (bleed > 0.25 && glyph._img && (glyph._img.complete || glyph._img.getContext)) {
       ctx.globalCompositeOperation = 'source-over';
