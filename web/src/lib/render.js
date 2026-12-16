@@ -209,6 +209,58 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     ctx.restore();
   }
 
+  /* Entry/exit anchor points of a glyph, computed from its alpha mask so
+     cursive joins anchor to where the pen actually leaves/enters the letter
+     (near the baseline), instead of floating between glyph cells. Points are
+     in glyph space; y ≈ baseline. Cached on the glyph. */
+  function computeAnchors(g) {
+    if (g._anchors !== undefined) return g._anchors;
+    var c = g._img && (g._img.complete || g._img.getContext) ? g._img : null;
+    if (!c) { g._anchors = null; return null; }
+    var w = c.width, h = c.height, by = g.by || Math.round(h * 0.8);
+    var tmp = newCanvas(w, h);
+    var tctx = tmp.getContext('2d');
+    tctx.drawImage(c, 0, 0);
+    var img = tctx.getImageData(0, 0, w, h);
+    var alpha = img.data;
+    var bandTop = Math.max(0, by - 5);
+    var bandBot = Math.min(h, by + 5);
+    var entryX = null, exitX = null, x, y, p, a;
+    for (y = bandTop; y < bandBot; y++) {
+      for (x = 0; x < w; x++) {
+        p = (y * w + x) * 4 + 3;
+        a = alpha[p];
+        if (a > 60) {
+          if (entryX === null) entryX = x;
+          exitX = x;
+        }
+      }
+    }
+    var anchors = null;
+    if (entryX != null && exitX != null && exitX > entryX) {
+      anchors = { entry: { x: entryX, y: by }, exit: { x: exitX, y: by } };
+    }
+    g._anchors = anchors;
+    return anchors;
+  }
+
+  /* Map a glyph-space anchor through the same transform chain used to paint
+     the glyph (drawImage at (0,-by*sc) scaled sc, then shear, rotate,
+     translate), returning canvas-space {x, y}. */
+  function anchorToCanvas(ax, ay, drawX, drawY, sc, rot, shear, by) {
+    var lx = ax * sc;
+    var ly = -by * sc + ay * sc;
+    /* shear (applied first): x' = x + shear*y, y' = y */
+    var sx = lx + shear * ly;
+    var sy = ly;
+    /* rotate */
+    var co = Math.cos(rot), si = Math.sin(rot);
+    var rx = sx * co - sy * si;
+    var ry = sx * si + sy * co;
+    /* translate */
+    return { x: rx + drawX, y: ry + drawY };
+  }
+
   function drawGlyphLine(ctx, line, x0, baseline, m, colour, jitter, r, size, bleed, opts) {
     opts = opts || {};
     var wobble = opts.wobble != null ? opts.wobble : size * 0.04;
@@ -228,6 +280,10 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var prevEndY = baseline;
     var bottom = baseline;
     var last = opts.last || {};
+    /* Previous glyph's paint transform + exit anchor, so the join can anchor
+       to where the pen actually left the previous letter. */
+    var prevDrawX = 0, prevDrawY = 0, prevSc = 1, prevRot = 0, prevShear = 0, prevBy = 0;
+    var prevExit = null;
 
     for (var i = 0; i < line.length; i++) {
       var ch = line[i];
@@ -268,11 +324,19 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var gh = g.h * sc;
       var top = drawY - (g.by || g.h * 0.8) * sc;
       if (top + gh > bottom) bottom = top + gh;
+
+      /* This glyph's entry anchor in canvas space (where the pen enters). */
+      var currEntry = null;
+      var anch = computeAnchors(g);
+      if (anch) currEntry = anchorToCanvas(anch.entry.x, anch.entry.y, drawX, drawY, sc, rot, shear, g.by || g.h * 0.8);
       if (prev && prev !== ' ' && prevGlyph && (lig || (x - prevEndX) < size * 0.18)) {
-        var jx0 = prevEndX;
-        var jy0 = prevEndY - size * 0.05;
-        var jx1 = drawX + gw * 0.08;
-        var jy1 = drawY - (g.by || g.h) * sc * 0.3;
+        /* Anchored cursive join: prev glyph's exit stroke → this glyph's
+           entry stroke, both in canvas space. Falls back to the old cell
+           endpoints when a glyph has no baseline anchor (e.g. tall 't'). */
+        var jx0 = prevExit ? prevExit.x : prevEndX;
+        var jy0 = prevExit ? prevExit.y : prevEndY - size * 0.05;
+        var jx1 = currEntry ? currEntry.x : drawX + gw * 0.08;
+        var jy1 = currEntry ? currEntry.y : drawY - (g.by || g.h) * sc * 0.3;
         drawJoin(ctx, jx0, jy0, jx1, jy1, colour, r);
         if (opts.trace) {
           opts.trace.push({
@@ -301,6 +365,13 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       prevEndY = drawY;
       x += (g.adv || g.w) * m.scale + m.tracking + letterExtra + gauss(r) * jitter * 1.2;
       wordDriftX += gauss(r) * jitter * 0.4;
+      /* Remember this glyph's exit anchor + transform so the next glyph can
+         join to it. */
+      if (prevGlyph) {
+        var pAnch = computeAnchors(prevGlyph);
+        prevExit = pAnch ? anchorToCanvas(pAnch.exit.x, pAnch.exit.y, prevDrawX, prevDrawY, prevSc, prevRot, prevShear, prevBy) : null;
+      }
+      prevDrawX = drawX; prevDrawY = drawY; prevSc = sc; prevRot = rot; prevShear = shear; prevBy = g.by || g.h * 0.8;
       prev = ch;
       prevGlyph = g;
     }

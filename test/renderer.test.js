@@ -140,6 +140,20 @@ async function main() {
   const edge = alphaAt(t1, 4, 18);
   check('soft ink: stroke edge feathers below the core', core > 0 && edge > 0 && edge < core);
 
+  const jtrace = [];
+  const jpages = Rendering.renderPages({
+    pack: pack, text: 'on', size: 28, jitter: 0, seed: 7,
+    penColour: '#1a2744', paper: 'plain', watermark: false, trace: jtrace,
+  });
+  const jagain = Rendering.renderPages({
+    pack: pack, text: 'on', size: 28, jitter: 0, seed: 7,
+    penColour: '#1a2744', paper: 'plain', watermark: false, trace: jtrace,
+  })[0];
+  const joinBoxes = jtrace.filter((b) => b.w <= 70 && b.h <= 70 && b.w > 0 && b.h > 0);
+  check('anchored join trace boxes appear between close letters', joinBoxes.length > 0,
+    String(joinBoxes.length));
+  check('anchored joins are deterministic with the same seed', jpages[0].toBuffer().equals(jagain.toBuffer()));
+
   const ruled = Rendering.renderPages({
     pack: pack, text: 'a', size: 28, jitter: 0, seed: 1,
     penColour: '#1a2744', paper: 'ruled', watermark: false,
