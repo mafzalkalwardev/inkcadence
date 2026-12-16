@@ -217,6 +217,10 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var shear0 = opts.shear != null ? opts.shear : 0.1;
     var drift = gauss(r) * jitter * Math.min(wobble, size * 0.08);
     var tilt = gauss(r) * jitter * 0.004;
+    /* Letters inside one word share a slow slope and drift (the hand and
+       wrist move together); they reset at every space. */
+    var wordTilt = 0;
+    var wordDriftX = 0;
     var x = x0 + gauss(r) * jitter * Math.min(4, wobble);
     var prev = '';
     var prevGlyph = null;
@@ -231,6 +235,9 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
         x += wordSpace * (0.86 + r() * 0.28);
         prev = '';
         prevGlyph = null;
+        /* New word: draw a fresh shared slope and reset drift. */
+        wordTilt = gauss(r) * jitter * 0.003;
+        wordDriftX = 0;
         continue;
       }
 
@@ -248,9 +255,9 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       last[ch] = g;
       var jp = glyphJitterProfile(ch);
       var sc = m.scale * (1 + clamp(gauss(r) * jitter * 0.08, -0.12, 0.12));
-      var rot = clamp(tilt + gauss(r) * jitter * 0.04 * jp.rot, -0.08, 0.08);
+      var rot = clamp(tilt + wordTilt + gauss(r) * jitter * 0.03 * jp.rot, -0.08, 0.08);
       var dy = clamp(drift + gauss(r) * jitter * wobble * jp.dy, -wobble, wobble);
-      var dx = gauss(r) * jitter * size * 0.02 * jp.dx;
+      var dx = wordDriftX + gauss(r) * jitter * size * 0.015 * jp.dx;
       var shear = shear0 + gauss(r) * jitter * 0.02;
       var lig = LIGATURES[prev + ch];
       if (lig) { dx -= size * 0.03; }
@@ -293,6 +300,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       prevEndX = drawX + (g.adv || g.w) * m.scale * 0.9;
       prevEndY = drawY;
       x += (g.adv || g.w) * m.scale + m.tracking + letterExtra + gauss(r) * jitter * 1.2;
+      wordDriftX += gauss(r) * jitter * 0.4;
       prev = ch;
       prevGlyph = g;
     }
@@ -474,13 +482,22 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     }
 
     var r = newPage();
+    /* Slow baseline arc across the page so lines are not perfectly straight. */
+    var pageArcAmp = (r() - 0.5) * size * 0.18;
+    var pageArcPhase = r() * Math.PI * 2;
 
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
       var h = ln.heading ? letterGap * 1.45 : letterGap;
-      if (y + h > bottom) {
+      var arc = lines.length > 1 ? Math.sin((i / (lines.length - 1)) * Math.PI + pageArcPhase) * pageArcAmp : 0;
+      var lineY = y + arc;
+      if (lineY + h > bottom) {
         if (watermark) stamp(ctx, W, H);
         r = newPage();
+        pageArcAmp = (r() - 0.5) * size * 0.18;
+        pageArcPhase = r() * Math.PI * 2;
+        arc = 0;
+        lineY = y;
       }
       if (!ln.text) { y += letterGap * 0.7; continue; }
 
@@ -490,7 +507,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var lineBleed = ln.heading && head ? Math.max(bleed, 0.9) : bleed;
       var lineW;
       if (m.groups) {
-        var drawn = drawGlyphLine(ctx, ln.text, marginL + handDrift, y + fs, buildMetrics(pack, fs, tracking), lineColour, jitter, r, fs, lineBleed, {
+        var drawn = drawGlyphLine(ctx, ln.text, marginL + handDrift, lineY + fs, buildMetrics(pack, fs, tracking), lineColour, jitter, r, fs, lineBleed, {
           shear: handShear,
           wordSpace: space.wordSpace * (fs / size),
           letterExtra: space.letterExtra * (fs / size),
@@ -501,7 +518,7 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
         });
         lineW = drawn.x;
         if (ln.heading && headingStyle !== 'none') {
-          var uy = Math.max(y + fs + 8, drawn.bottom + 7);
+          var uy = Math.max(lineY + fs + 8, drawn.bottom + 7);
           underline(ctx, marginL, Math.min(marginR, lineW), uy, lineColour, r,
             headingStyle === 'double' ? 'double' : 'single');
           if (opts.trace) opts.trace.push({ x: marginL, y: uy - 3, w: Math.max(8, Math.min(marginR, lineW) - marginL), h: headingStyle === 'double' ? 14 : 8 });
