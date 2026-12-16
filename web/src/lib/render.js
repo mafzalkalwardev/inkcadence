@@ -573,6 +573,27 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var step = continuity ? (pageIndex * 7919) : (pageIndex * 1543 + ((baseSeed * 17) | 0));
       var pr = makeRng(baseSeed + step);
       drawPaper(ctx, W, H, paperStyle, paperColour, ruleGap, pr, marginL);
+      /* Subtle anti-aliased paper grain texture: very faint noise multiplied
+         into the canvas so ink appears to sit on real paper texture rather than
+         a flat digital surface. Keeps memory usage negligible (one pass per page). */
+      if (paperStyle !== 'none') {
+        var grainImg = newCanvas(W, H);
+        var gctx = grainImg.getContext('2d');
+        /* Fill with faint gray then overlay sparse dark dots for grain. */
+        gctx.fillStyle = 'rgba(240,240,235,0.1)';
+        gctx.fillRect(0, 0, W, H);
+        for (var gx = 0; gx < W; gx += 4) {
+          for (var gy = 0; gy < H; gy += 4) {
+            if (pr() < 0.08) { /* ~8% of pixels get a grain dot */
+              gctx.fillStyle = 'rgba(180,170,155,0.25)';
+              gctx.fillRect(gx, gy, 3, 3);
+            }
+          }
+        }
+        ctx.globalAlpha = 0.03;
+        ctx.drawImage(grainImg, 0, 0);
+        ctx.globalAlpha = 1;
+      }
       if (pageNumbers) {
         if (m.groups) {
           drawGlyphLine(ctx, String(pageIndex + 1), W / 2 - 16, H - 56, buildMetrics(pack, 14, 0), colour, 0.05, pr, 14, 0.2, {
