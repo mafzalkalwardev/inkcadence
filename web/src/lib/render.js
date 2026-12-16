@@ -179,6 +179,31 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     ar: -0.06, as: -0.05, be: -0.05, by: -0.04, wa: -0.05, we: -0.05, wh: -0.08, yo: -0.05
   };
   var LIGATURES = { fi: true, fl: true, ff: true, tt: true, ll: true, ti: true, ft: true, oo: true, ee: true };
+  /* Cursive letter pairs where a real hand would keep the pen down.
+     Anything else gets a pen lift between letters (no join stroke). */
+  var CURSIVE = {
+    ai: true, al: true, am: true, an: true, ar: true, as: true, at: true,
+    ca: true, ce: true, ci: true, co: true, cu: true, cy: true, da: true,
+    de: true, di: true, do: true, du: true, ea: true, ec: true, ed: true,
+    ei: true, el: true, em: true, en: true, er: true, es: true, et: true,
+    ev: true, ex: true, fa: true, fe: true, fi: true, fl: true, fo: true,
+    fu: true, ga: true, ge: true, gi: true, go: true, gu: true, ha: true,
+    he: true, hi: true, ho: true, hu: true, ia: true, ib: true, ic: true,
+    id: true, ie: true, ig: true, il: true, im: true, in: true, io: true,
+    ir: true, is: true, it: true, iv: true, ix: true, la: true, le: true,
+    li: true, lo: true, lu: true, ma: true, me: true, mi: true, mo: true,
+    mu: true, na: true, ne: true, ni: true, no: true, nu: true, of: true,
+    oh: true, ol: true, om: true, on: true, op: true, or: true, os: true,
+    ot: true, ou: true, pa: true, pe: true, pi: true, po: true, pu: true,
+    qu: true, ra: true, re: true, ri: true, ro: true, ru: true, sa: true,
+    se: true, si: true, so: true, su: true, ta: true, te: true, th: true,
+    ti: true, to: true, tr: true, tu: true, tw: true, ua: true, uc: true,
+    ud: true, ue: true, ug: true, ui: true, ul: true, um: true, un: true,
+    uo: true, up: true, ur: true, us: true, ut: true, va: true, ve: true,
+    vi: true, vo: true, wa: true, we: true, wi: true, wo: true, wu: true,
+    xa: true, xi: true, xu: true, ya: true, ye: true, yi: true, yo: true,
+    yu: true, za: true, ze: true, zo: true, zu: true
+  };
 
   function glyphJitterProfile(ch) {
     if ('bdfhklt'.indexOf(ch) >= 0) return { rot: 0.7, dy: 0.85, dx: 1.0 };
@@ -329,7 +354,13 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
       var currEntry = null;
       var anch = computeAnchors(g);
       if (anch) currEntry = anchorToCanvas(anch.entry.x, anch.entry.y, drawX, drawY, sc, rot, shear, g.by || g.h * 0.8);
-      if (prev && prev !== ' ' && prevGlyph && (lig || (x - prevEndX) < size * 0.18)) {
+
+      /* Cursive/ligature join: only join the pen when the bigram is a
+         known cursive pair or a ligature. Otherwise lift the pen so each
+         letter stands independently — more natural for mixed-script text. */
+      var bigram = (prev || '') + ch;
+      var isCursive = CURSIVE[bigram] || LIGATURES[bigram];
+      if (prev && prev !== ' ' && prevGlyph && (isCursive || (x - prevEndX) < size * 0.18)) {
         /* Anchored cursive join: prev glyph's exit stroke → this glyph's
            entry stroke, both in canvas space. Falls back to the old cell
            endpoints when a glyph has no baseline anchor (e.g. tall 't'). */
