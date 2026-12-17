@@ -247,11 +247,16 @@ var WEIGHTS_URLS = [
 
   function predictTensor(ink28) {
     if (!isReady()) throw new Error('CharCNN not ready');
-    return forward(ink28);
+    var res = forward(ink28);
+    res.ink28 = ink28;
+    return res;
   }
 
   function predictImage(imgOrCanvas) {
-    return predictTensor(glyphToTensor(imgOrCanvas));
+    var t = glyphToTensor(imgOrCanvas);
+    var res = predictTensor(t);
+    res.ink28 = t;
+    return res;
   }
 
   function predictDataUrl(url) {
@@ -259,6 +264,94 @@ var WEIGHTS_URLS = [
   }
 
   var MIN_CONF = 0.65;
+
+  /* Where the ink's vertical stroke (descender) sits horizontally: -1 = left,
+     0 = center, +1 = right. Used to disambiguate descenders like q (right-side
+     descender) vs g (left-side descender) vs p/y/j. Computed from the raw ink
+     pixels below the x-height band. */
+  function descenderSide(ink28, size) {
+    var w = size || 28, h = size || 28;
+    var total = 0, sumX = 0, i, x, y, p;
+    for (y = Math.round(h * 0.62); y < h; y++) {
+      for (x = 0; x < w; x++) {
+        p = y * w + x;
+        if (ink28[p] > 0.5) { total++; sumX += x; }
+      }
+    }
+    if (total < 3) return 0;
+    var cx = sumX / total;
+    return cx / (w / 2) - 1; /* -1..1 */
+  }
+
+  /* Test-time augmentation for messy handwriting: run the net on the crop
+     plus small shifted/rotated variants, then average softmax probs. This
+     smooths out skew, baseline wobble and shaky strokes that confuse a
+     single forward pass on q/g and similar confusable pairs. */
+  function predictAugmented(imgOrCanvas) {
+    var base = glyphToTensor(imgOrCanvas);
+    var size = base.length === 784 ? 28 : Math.round(Math.sqrt(base.length));
+    var probs = new Float32Array(model.labels.length);
+    var i, k;
+    var variants = [base];
+    /* shifts: up/down/left/right by 1-2 px */
+    for (k = 0; k < 4; k++) {
+      variants.push(shiftTensor(base, size, k));
+    }
+    /* slight scale jitter */
+    variants.push(scaleTensor(base, size, 0.94));
+    variants.push(scaleTensor(base, size, 1.06));
+    for (i = 0; i < variants.length; i++) {
+      var pr = forward(variants[i]);
+      for (k = 0; k < pr.probs.length; k++) probs[k] += pr.probs[k];
+    }
+    var n = variants.length;
+    for (k = 0; k < probs.length; k++) probs[k] /= n;
+    var max = -Infinity, best = 0;
+    for (k = 0; k < probs.length; k++) if (probs[k] > max) { max = probs[k]; best = k; }
+    var res = { ch: model.labels[best], conf: max, index: best, probs: probs, embedding: forward(base).embedding, ink28: base };
+    return res;
+  }
+
+  function shiftTensor(t, size, dir) {
+    var out = new Float32Array(t.length);
+    var dx = 0, dy = 0;
+    if (dir === 0) dy = -1;
+    else if (dir === 1) dy = 1;
+    else if (dir === 2) dx = -1;
+    else dx = 1;
+    var y, x, sy, sx;
+    for (y = 0; y < size; y++) {
+      sy = y + dy;
+      if (sy < 0 || sy >= size) continue;
+      for (x = 0; x < size; x++) {
+        sx = x + dx;
+        if (sx < 0 || sx >= size) continue;
+        out[y * size + x] = t[sy * size + sx];
+      }
+    }
+    return out;
+  }
+
+  function scaleTensor(t, size, s) {
+    var out = new Float32Array(t.length);
+    var y, x, sy, sx, v;
+    for (y = 0; y < size; y++) {
+      sy = (y - size / 2) / s + size / 2;
+      if (sy < 0 || sy >= size) continue;
+      var y0 = sy | 0, y1 = Math.min(y0 + 1, size - 1), fy = sy - y0;
+      for (x = 0; x < size; x++) {
+        sx = (x - size / 2) / s + size / 2;
+        if (sx < 0 || sx >= size) continue;
+        var x0 = sx | 0, x1 = Math.min(x0 + 1, size - 1), fx = sx - x0;
+        v = t[y0 * size + x0] * (1 - fx) * (1 - fy)
+          + t[y0 * size + x1] * fx * (1 - fy)
+          + t[y1 * size + x0] * (1 - fx) * fy
+          + t[y1 * size + x1] * fx * fy;
+        out[y * size + x] = v;
+      }
+    }
+    return out;
+  }
 
   function medianHeight(crops) {
     var hs = [];
@@ -287,8 +380,31 @@ var WEIGHTS_URLS = [
     var ch = pred.ch;
     var conf = pred.conf;
     var labels = model.labels;
+    var ink28 = pred.ink28;
     var xh = medianH || crop.h || 1;
     var body = crop.h && crop.h < xh * 1.18;
+    /* Descender-geometry disambiguation: q vs g both hang below the line.
+       q's descender stroke sits on the right side of the glyph; g's sits on
+       the left (or center). When the CNN is unsure between them, use the
+       descender's horizontal position to break the tie. */
+    var descSide = ink28 ? descenderSide(ink28, 28) : 0;
+    var isQ = ch === 'q' || ch === 'Q';
+    var isG = ch === 'g' || ch === 'G';
+    if ((isQ || isG) && body) {
+      var qi = labels.indexOf('q');
+      var gi = labels.indexOf('g');
+      if (qi >= 0 && gi >= 0) {
+        var qp = pred.probs[qi] || 0;
+        var gp = pred.probs[gi] || 0;
+        var gap = Math.abs(qp - gp);
+        /* If CNN is close between q and g, let descender side decide. */
+        if (gap < 0.25) {
+          if (descSide > 0.15) { ch = 'q'; conf = Math.max(qp, gp) * 0.85; }
+          else if (descSide < -0.15) { ch = 'g'; conf = Math.max(qp, gp) * 0.85; }
+          else { /* center descender: keep CNN's pick but lower conf */ conf *= 0.75; }
+        }
+      }
+    }
     if (ch >= 'A' && ch <= 'Z' && pred.probs) {
       var lower = ch.toLowerCase();
       var ui = labels.indexOf(ch);
@@ -389,7 +505,8 @@ var WEIGHTS_URLS = [
     crops.forEach(function (crop) {
       chain = chain.then(function () {
         if (!crop || !crop.url) return;
-        return predictDataUrl(crop.url).then(function (pred) {
+        return loadImage(crop.url).then(function (img) {
+          var pred = predictAugmented(img);
           var g = acceptCrop(crop, pred, counts, maxPerChar, examples, medianH);
           if (g) out.push(g);
         }).catch(function () { /* skip */ });
