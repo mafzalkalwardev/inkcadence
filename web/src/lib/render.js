@@ -305,6 +305,10 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
     var prevEndY = baseline;
     var bottom = baseline;
     var last = opts.last || {};
+    /* Blank-page baseline wobble: on plain/unruled paper there are no lines to
+       guide the hand, so each word drifts up and down slightly. On ruled/grid
+       paper the rules keep it straight. */
+    var blankWobble = (opts.paperStyle === 'plain' || opts.paperStyle === 'blank' || !opts.paperStyle) ? size * 0.06 : 0;
     /* Previous glyph's paint transform + exit anchor, so the join can anchor
        to where the pen actually left the previous letter. */
     var prevDrawX = 0, prevDrawY = 0, prevSc = 1, prevRot = 0, prevShear = 0, prevBy = 0;
@@ -319,6 +323,12 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
         /* New word: draw a fresh shared slope and reset drift. */
         wordTilt = gauss(r) * jitter * 0.003;
         wordDriftX = 0;
+        /* On blank paper, each word drifts vertically slightly - the hand has
+           no ruled line to stay on. */
+        if (blankWobble > 0) {
+          prevEndY = baseline + gauss(r) * jitter * blankWobble * 0.8;
+          baseline = prevEndY;
+        }
         continue;
       }
 
@@ -668,7 +678,8 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
           wobble: space.wobble * (fs / size),
           pen: ln.heading && head ? head.pen : '',
           pack: pack,
-          trace: opts.trace
+          trace: opts.trace,
+          paperStyle: paperStyle
         });
         lineW = drawn.x;
         if (ln.heading && headingStyle !== 'none') {
