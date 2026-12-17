@@ -402,6 +402,22 @@ var PAGE_W = 1240, PAGE_H = 1754;   /* A4 @ 150 dpi */
         ctx.putImageData(wiData, 0, 0);
       }
 
+      /* Pen pressure mark: where the hand pressed harder (higher jitter,
+         descenders/ascenders), the page shows a barely-noticeable darkening
+         behind the stroke — like a pen indenting the paper. */
+      if (jitter > 0.4) {
+        var pm = Math.min(1, (jitter - 0.4) / 0.6);
+        var pmAlpha = 0.03 + pm * 0.05;
+        var pmX = drawX + gw * 0.25 + (r() - 0.5) * gw * 0.4;
+        var pmY = drawY + gh * 0.55 + (r() - 0.5) * gh * 0.3;
+        var pmW = gw * (0.35 + pm * 0.3);
+        var pmH = gh * (0.12 + pm * 0.1);
+        ctx.fillStyle = 'rgba(0,0,0,' + pmAlpha + ')';
+        ctx.beginPath();
+        ctx.ellipse(pmX, pmY, pmW / 2, pmH / 2, (r() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       if (opts.trace) {
         var pad = 8 + Math.abs(shear) * gh + Math.abs(rot) * Math.max(gw, gh);
         opts.trace.push({ x: drawX - pad, y: top - pad, w: gw + pad * 2, h: gh + pad * 2 });
